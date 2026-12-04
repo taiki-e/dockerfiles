@@ -17,6 +17,17 @@
     ...
 }
 {
+    doctest-thread-current-issue-135608
+    Memcheck:Leak
+    match-leak-kinds: possible
+    fun:malloc
+    ...
+    fun:_*std6thread7current12init_current*
+    ...
+    fun:_*8rust_out4main*__doctest_main_*
+    ...
+}
+{
     std_thread_delete_current_info_armhf
     Memcheck:Overlap
     fun:memcpy

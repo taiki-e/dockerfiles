@@ -2,8 +2,10 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
 ARG UBUNTU_VERSION=24.04
+ARG BUILD_IMAGE=ubuntu:${UBUNTU_VERSION}
+ARG RUNTIME_IMAGE=ubuntu:${UBUNTU_VERSION}
 
-FROM --platform=amd64 ubuntu:"${UBUNTU_VERSION}" as build
+FROM --platform=amd64 ${BUILD_IMAGE} as build
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG ARCH
@@ -43,6 +45,16 @@ case "${ARCH}" in
         export CC=i686-linux-gnu-gcc
         configure_args+=(--host=i686-linux-gnu)
         ;;
+    loong64)
+        packages+=(gcc-loongarch64-linux-gnu libc6-dev-loong64-cross)
+        export CC=loongarch64-linux-gnu-gcc
+        configure_args+=(--host=loongarch64-linux-gnu --enable-only64bit)
+        ;;
+    mips64el)
+        packages+=(gcc-mips64el-linux-gnuabi64 libc6-dev-mips64el-cross)
+        export CC=mips64el-linux-gnuabi64-gcc
+        configure_args+=(--host=mips64el-linux-gnuabi64 --enable-only64bit)
+        ;;
     ppc64el)
         packages+=(gcc-powerpc64le-linux-gnu libc6-dev-ppc64el-cross)
         export CC=powerpc64le-linux-gnu-gcc
@@ -65,11 +77,20 @@ apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recomm
     "${packages[@]}"
 (
     cd -- tmp
-    # https://sourceware.org/sourceware-25-roadmap.html
-    git clone --depth=1 --branch "${VALGRIND_REF}" https://git.sr.ht/~sourceware/valgrind
+    if [[ "${ARCH}" == "loong64" ]]; then
+        git init -q valgrind
+        git -C valgrind fetch --depth=1 https://github.com/FreeFlyingSheep/valgrind-loongarch64.git "${VALGRIND_REF}"
+        git -C valgrind checkout --detach FETCH_HEAD
+    else
+        # https://sourceware.org/sourceware-25-roadmap.html
+        git clone --depth=1 --branch "${VALGRIND_REF}" https://git.sr.ht/~sourceware/valgrind
+    fi
     cd -- valgrind
     if [[ -f /tmp/patches/"${VALGRIND_REF}".diff ]]; then
         git apply -- /tmp/patches/"${VALGRIND_REF}".diff
+    fi
+    if [[ -f /tmp/patches/"${ARCH}".diff ]]; then
+        git apply -- /tmp/patches/"${ARCH}".diff
     fi
     ./autogen.sh
     ./configure "${configure_args[@]}"
@@ -88,7 +109,12 @@ SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 COPY --from=build /valgrind /valgrind
 
-FROM ubuntu:"${UBUNTU_VERSION}"
+FROM ubuntu:"${UBUNTU_VERSION}" AS armhf-cross
+# qemu-arm inherits the runner's 16 MiB stack limit. Its guard page then
+# overlaps the client stack Valgrind places 16 MiB below the initial SP.
+ENV QEMU_STACK_SIZE=8M
+
+FROM ${RUNTIME_IMAGE}
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG ARCH
@@ -97,12 +123,13 @@ RUN --mount=type=cache,target=/var/cache,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked <<EOF
 du -h -d1 /usr/share/
 packages=()
-case "${ARCH}" in
-    i386)
+case "${ARCH}:${ENV}" in
+    i386:*)
         dpkg --add-architecture "${ARCH}"
         packages+=(g++-i686-linux-gnu libc6-dbg:"${ARCH}")
         ;;
-    armhf)
+    armhf:cross) packages+=(libc6-dbg libstdc++6) ;;
+    armhf:*)
         dpkg --add-architecture "${ARCH}"
         packages+=(g++-arm-linux-gnueabihf libstdc++6:"${ARCH}" libc6-dbg:"${ARCH}")
         ;;
@@ -130,8 +157,9 @@ COPY --from=build /valgrind/. /usr/local/
 ENV VALGRIND_LIB=/usr/local/libexec/valgrind
 ENV VALGRIND_INCLUDE=/usr/local/include
 RUN <<EOF
-case "${ARCH}" in
-    i386 | armhf) ;;
+case "${ARCH}:${ENV}" in
+    armhf:cross | loong64:cross | mips64el:cross) valgrind --error-exitcode=1 /bin/true ;;
+    i386:* | armhf:*) ;;
     *) valgrind --version ;;
 esac
 EOF

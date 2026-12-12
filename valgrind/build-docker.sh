@@ -11,7 +11,7 @@ cd -- "$(dirname -- "$0")"/..
 if [[ $# -lt 1 ]]; then
   cat <<EOF
 USAGE:
-    $0 <DISTRO> [DOCKER_BUILD_OPTIONS]
+    $0 <ARCH> [DOCKER_BUILD_OPTIONS]
 EOF
   exit 1
 fi
@@ -25,6 +25,17 @@ package=$(basename -- "$(cd -- "$(dirname -- "$0")" && pwd)")
 # https://valgrind.org/docs/manual/dist.news.html
 valgrind_version=3.28.1
 valgrind_latest=3.28.1
+if [[ "${arch}" == "loong64" ]]; then
+  # https://bugs.kde.org/show_bug.cgi?id=457504
+  valgrind_version=3.27.0.GIT
+  valgrind_latest="${valgrind_version}"
+  valgrind_ref=415193296260ac5d40e097f8d58a91c7d918b23d
+else
+  valgrind_ref="${valgrind_version}"
+  if [[ "${valgrind_ref}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    valgrind_ref="VALGRIND_${valgrind_ref//\./_}"
+  fi
+fi
 
 build() {
   local target="$1"
@@ -40,7 +51,18 @@ build() {
       target="${env}"
       case "${arch}" in
         amd64 | i386) platform=linux/amd64 ;;
-        arm64 | armhf) platform=linux/arm64/v8 ;;
+        armhf)
+          case "${env}" in
+            cross)
+              platform=linux/arm/v7
+              build_args+=(--build-arg RUNTIME_IMAGE=armhf-cross)
+              ;;
+            *) platform=linux/arm64/v8 ;;
+          esac
+          ;;
+        arm64) platform=linux/arm64/v8 ;;
+        loong64) platform=linux/loong64 ;;
+        mips64el) platform=linux/mips64le ;;
         ppc64el) platform=linux/ppc64le ;;
         riscv64) platform=linux/riscv64 ;;
         s390x) platform=linux/s390x ;;
@@ -54,10 +76,22 @@ build() {
     "${common_labels[@]}"
     "org.opencontainers.image.version=${valgrind_version}"
   )
-  local valgrind_ref="${valgrind_version}"
-  if [[ "${valgrind_ref}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-    valgrind_ref="VALGRIND_${valgrind_ref//\./_}"
-  fi
+  case "${arch}" in
+    loong64)
+      # The community Debian image uses the unstable archive.
+      build_args+=(
+        --build-arg BUILD_IMAGE=debian:13
+        --build-arg RUNTIME_IMAGE=ghcr.io/loong64/debian:forky@sha256:346466e38edfefb456cdd2349ce0eb23898b4adfffb58c3e99f35d8659b892b4
+      )
+      ;;
+    mips64el)
+      # Recent debian:12 manifests no longer include linux/mips64le.
+      build_args+=(
+        --build-arg BUILD_IMAGE=debian:12
+        --build-arg RUNTIME_IMAGE=debian:bookworm-20260623@sha256:f7b729e6c78ad3b962c7e3b051221f42794054995de2e7a7c9f79d02a99fad31
+      )
+      ;;
+  esac
   build_args+=(
     --file "${dockerfile}" "${package}/"
     --platform "${platform}"
@@ -72,13 +106,14 @@ build() {
     )
   fi
   case "${arch}" in
-    ppc64el)
+    mips64el | ppc64el)
+      local alias_arch="${arch%el}le"
       build_args+=(
-        --tag "${repository}:${valgrind_version}-ppc64le${target:+"-${target}"}"
+        --tag "${repository}:${valgrind_version}-${alias_arch}${target:+"-${target}"}"
       )
       if [[ "${valgrind_version}" == "${valgrind_latest}" ]]; then
         build_args+=(
-          --tag "${repository}:ppc64le${target:+"-${target}"}"
+          --tag "${repository}:${alias_arch}${target:+"-${target}"}"
         )
       fi
       ;;
@@ -93,11 +128,14 @@ log_file="${log_dir}/build-docker-${arch}-${time}.log"
 mkdir -p -- "${log_dir}"
 case "${arch}" in
   amd64 | arm64 | armhf | i386) env='' ;;
-  ppc64el | riscv64 | s390x) env=cross ;;
+  loong64 | mips64el | ppc64el | riscv64 | s390x) env=cross ;;
   *) bail "unrecognized arch '${arch}'" ;;
 esac
 printf 'info: build log will be saved at %s\n' "${log_file}"
 build dist "$@" 2>&1 | tee -- "${log_file}"
 build - "$@" 2>&1 | tee -a -- "${log_file}"
+if [[ "${arch}" == "armhf" ]]; then
+  env=cross build - "$@" 2>&1 | tee -a -- "${log_file}"
+fi
 
 x docker images "${repository}"

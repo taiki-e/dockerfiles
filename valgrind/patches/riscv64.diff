@@ -1,0 +1,22 @@
+diff --git a/VEX/priv/guest_riscv64_toIR.c b/VEX/priv/guest_riscv64_toIR.c
+index 27636c8..c8d8207 100644
+--- a/VEX/priv/guest_riscv64_toIR.c
++++ b/VEX/priv/guest_riscv64_toIR.c
+@@ -1968,7 +1968,9 @@ static Bool dis_RV64A(/*MB_OUT*/ DisResult* dres,
+       IRType ty = is_32 ? Ity_I32 : Ity_I64;
+       if (abiinfo->guest__use_fallback_LLSC) {
+-         /* Get address of the load. */
++         /* Read both inputs before writing rd, which may alias either one. */
+          IRTemp ea = newTemp(irsb, Ity_I64);
+          assign(irsb, ea, getIReg64(rs1));
++         IRTemp value = newTemp(irsb, ty);
++         assign(irsb, value, narrowFrom64(ty, getIReg64(rs2)));
+
+          /* Get the continuation address. */
+@@ -2009,5 +2011,5 @@ static Bool dis_RV64A(/*MB_OUT*/ DisResult* dres,
+                        /*oldHi*/ IRTemp_INVALID, old, Iend_LE, mkexpr(ea),
+                        /*expdHi*/ NULL, mkexpr(expd),
+-                       /*dataHi*/ NULL, narrowFrom64(ty, getIReg64(rs2)))));
++                       /*dataHi*/ NULL, mkexpr(value))));
+
+          /* Fail if the CAS failed (old != expd). */

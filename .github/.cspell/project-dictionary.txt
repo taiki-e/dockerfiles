@@ -10,6 +10,7 @@ LDFLAGS
 libclang
 libexec
 lintian
+loong
 marm
 mediatypes
 mfloat

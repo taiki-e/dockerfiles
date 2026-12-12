@@ -1,0 +1,61 @@
+diff --git a/coregrind/m_machine.c b/coregrind/m_machine.c
+index 0247bcb..7517233 100644
+--- a/coregrind/m_machine.c
++++ b/coregrind/m_machine.c
+@@ -710,4 +710,32 @@ static UInt VG_(get_machine_model)(void)
+ #endif /* defined(VGA_s390x) */
+
++#if defined(VGA_mips64)
++#include <elf.h>
++
++/* Under qemu-user /proc/cpuinfo can describe the host. Linux provides
++   the guest ISA in the initial auxiliary vector. */
++static Bool mips64_hwcaps_from_auxv(void)
++{
++   HChar **env = VG_(client_envp);
++   while (*env) env++;
++   const Elf64_auxv_t *aux = (const Elf64_auxv_t *)(env + 1);
++   while (aux->a_type != AT_NULL && aux->a_type != AT_BASE_PLATFORM) aux++;
++   if (aux->a_type != AT_BASE_PLATFORM)
++      return False;
++
++   const HChar *platform = (const HChar *)aux->a_un.a_val;
++   UInt isa = VEX_MIPS_CPU_ISA_M32R1 | VEX_MIPS_CPU_ISA_M64R1;
++   if (VG_(strcmp)(platform, "mips64r6") == 0)
++      isa = VEX_MIPS_CPU_ISA_M32R6 | VEX_MIPS_CPU_ISA_M64R6;
++   else if (VG_(strcmp)(platform, "mips64r2") == 0 ||
++            VG_(strcmp)(platform, "mips64r5") == 0)
++      isa |= VEX_MIPS_CPU_ISA_M32R2 | VEX_MIPS_CPU_ISA_M64R2;
++   else if (VG_(strcmp)(platform, "mips64") != 0)
++      return False;
++   vai.hwcaps = VEX_PRID_COMP_MIPS | isa;
++   return True;
++}
++#endif
++
+ #if defined(VGA_mips32) || defined(VGA_mips64)
+
+@@ -2119,5 +2147,5 @@ Bool VG_(machine_get_hwcaps)( void )
+    {
+      va = VexArchMIPS64;
+-     if (!VG_(parse_cpuinfo)())
++     if (!VG_(parse_cpuinfo)() && !mips64_hwcaps_from_auxv())
+          return False;
+
+diff --git a/glibc-2.X.supp.in b/glibc-2.X.supp.in
+index f606dd5..befd785 100644
+--- a/glibc-2.X.supp.in
++++ b/glibc-2.X.supp.in
+@@ -31,4 +31,12 @@
+ ##----------------------------------------------------------------------##
+
++# glibc 2.36 copies the bootstrap link_map's uninitialized l_mach on MIPS.
++{
++   glibc-mips-bootstrap-fpabi
++   Memcheck:Cond
++   fun:cached_fpabi_reject_phdr_p
++   fun:elf_machine_reject_phdr_p
++   fun:open_verify*
++}
+ {
+    dl-hack3-cond-0

@@ -48,5 +48,5 @@
       "dictionaries": ["bash", "cpp-refined", "rust"]
     }
   ],
-  "ignorePaths": ["valgrind/default.supp"]
+  "ignorePaths": ["valgrind/default.supp", "valgrind/patches"]
 }

@@ -1,0 +1,54 @@
+diff --git a/VEX/priv/host_loongarch64_isel.c b/VEX/priv/host_loongarch64_isel.c
+index 02a7e1d..652f154 100644
+--- a/VEX/priv/host_loongarch64_isel.c
++++ b/VEX/priv/host_loongarch64_isel.c
+@@ -2756,5 +2756,5 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
+                addInstr(env, LOONGARCH64Instr_VecUnary(LAvecun_VREPLGR2VR_D, hregZERO(), dst));
+                addInstr(env, LOONGARCH64Instr_VecBinary(op, LOONGARCH64RI_R(dst), src, dst));
+-               addInstr(env, LOONGARCH64Instr_VecBinary(LAvecbin_VNOR_V, LOONGARCH64RI_R(src), src, dst));
++               addInstr(env, LOONGARCH64Instr_VecBinary(LAvecbin_VNOR_V, LOONGARCH64RI_R(dst), dst, dst));
+                return dst;
+             }
+@@ -2793,4 +2793,10 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
+                return dst;
+             }
++            case Iop_Cnt8x16: {
++               HReg dst = newVRegV(env);
++               HReg src = iselV128Expr(env, e->Iex.Unop.arg);
++               addInstr(env, LOONGARCH64Instr_VecUnary(LAvecun_VPCNT_B, src, dst));
++               return dst;
++            }
+             case Iop_NotV128: {
+                HReg dst = newVRegV(env);
+diff --git a/coregrind/m_machine.c b/coregrind/m_machine.c
+index 27b68fb..82a17f4 100644
+--- a/coregrind/m_machine.c
++++ b/coregrind/m_machine.c
+@@ -942,4 +942,5 @@ static Bool VG_(parse_cpuinfo)(void)
+
+ #if defined(VGA_loongarch64)
++#include <elf.h>
+
+ /*
+@@ -2450,6 +2451,19 @@ Bool VG_(machine_get_hwcaps)( void )
+       vai.hwcaps = 0;
+
+-      if (!VG_(parse_cpuinfo)())
+-         return False;
++      if (!VG_(parse_cpuinfo)()) {
++         /* QEMU user mode may report a different model name or the host's
++            /proc/cpuinfo. The initial aux vector describes the guest. */
++         HChar **env = VG_(client_envp);
++         while (*env) env++;
++         const Elf64_auxv_t *aux = (const Elf64_auxv_t *)(env + 1);
++         while (aux->a_type != AT_NULL && aux->a_type != AT_HWCAP) aux++;
++         if (aux->a_type != AT_HWCAP)
++            return False;
++
++         /* VEX omits Linux's CRC32 bit between LASX and COMPLEX. */
++         UInt hwcap = aux->a_un.a_val;
++         vai.hwcaps = VEX_HWCAPS_LOONGARCH_ISA_64BIT
++                      | (hwcap & 0x3f) | ((hwcap & 0x1f80) >> 1);
++      }
+
+       /* Same instruction set detection algorithm as for ppc32/arm... */

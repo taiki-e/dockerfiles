@@ -1,0 +1,20 @@
+diff --git a/VEX/priv/guest_arm_toIR.c b/VEX/priv/guest_arm_toIR.c
+--- a/VEX/priv/guest_arm_toIR.c
++++ b/VEX/priv/guest_arm_toIR.c
+@@ -22991,5 +22991,16 @@
+    }
+
++   /* Thumb-2 encoding of the legacy CP15 data memory barrier. */
++   if (INSN0(15,0) == 0xEE07 && INSN1(11,0) == 0x0FBA) {
++      UInt rT = INSN1(15,12);
++      if (!isBadRegT(rT)) {
++         mk_skip_over_T32_if_cond_is_false( condT );
++         stmt( IRStmt_MBE(Imbe_Fence) );
++         DIP("mcr p15, 0, r%u, c7, c10, 5 (data memory barrier)\n", rT);
++         goto decode_success;
++      }
++   }
++
+    /* -------------- v7 barrier insns -------------- */
+    if (INSN0(15,0) == 0xF3BF && (INSN1(15,0) & 0xFF00) == 0x8F00) {
+       /* FIXME: should this be unconditional? */

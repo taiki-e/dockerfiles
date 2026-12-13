@@ -30,6 +30,7 @@ apk --no-cache add \
     flex \
     g++ \
     git \
+    jq \
     libarchive-tools \
     libtool \
     make \

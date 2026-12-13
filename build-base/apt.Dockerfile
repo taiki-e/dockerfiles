@@ -57,6 +57,7 @@ apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recomm
     g++ \
     git \
     gnupg \
+    jq \
     libarchive-tools \
     libtool \
     make \

@@ -78,17 +78,17 @@ build() {
   )
   case "${arch}" in
     loong64)
-      # The community Debian image uses the unstable archive.
+      # https://github.com/loong64/docker-library/pkgs/container/debian
       build_args+=(
         --build-arg BUILD_IMAGE=debian:13
-        --build-arg RUNTIME_IMAGE=ghcr.io/loong64/debian:forky@sha256:346466e38edfefb456cdd2349ce0eb23898b4adfffb58c3e99f35d8659b892b4
+        --build-arg RUNTIME_IMAGE=ghcr.io/loong64/debian:forky-20261203@sha256:346466e38edfefb456cdd2349ce0eb23898b4adfffb58c3e99f35d8659b892b4
       )
       ;;
     mips64el)
-      # Recent debian:12 manifests no longer include linux/mips64le.
+      # Recent debian:12 images no longer include linux/mips64le.
       build_args+=(
         --build-arg BUILD_IMAGE=debian:12
-        --build-arg RUNTIME_IMAGE=debian:bookworm-20260623@sha256:f7b729e6c78ad3b962c7e3b051221f42794054995de2e7a7c9f79d02a99fad31
+        --build-arg RUNTIME_IMAGE=debian:bookworm-20260713@sha256:9344f8b8992482f80cba753f323adeaf17690076c095ccff6cc9536be98185dc
       )
       ;;
   esac

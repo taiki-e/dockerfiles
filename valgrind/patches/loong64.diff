@@ -1,15 +1,52 @@
 diff --git a/VEX/priv/host_loongarch64_isel.c b/VEX/priv/host_loongarch64_isel.c
-index 02a7e1d..652f154 100644
+index 02a7e1d..aa07ebe 100644
 --- a/VEX/priv/host_loongarch64_isel.c
 +++ b/VEX/priv/host_loongarch64_isel.c
-@@ -2756,5 +2756,5 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
+@@ -1682,4 +1682,11 @@ static HReg iselCondCode_R_wrk ( ISelEnv* env, IRExpr* e )
+       }
+       HReg src = iselIntExpr_R(env, e->Iex.Unop.arg);
++      if (e->Iex.Unop.op == Iop_CmpNEZ32) {
++         /* For example, LOADV32le returns ones in the upper 32 bits. */
++         HReg tmp = newVRegI(env);
++         LOONGARCH64RI* ri = LOONGARCH64RI_I(0, 5, False);
++         addInstr(env, LOONGARCH64Instr_Binary(LAbin_SLLI_W, ri, src, tmp));
++         src = tmp;
++      }
+       addInstr(env, LOONGARCH64Instr_Cmp(cc, hregZERO(), src, dst));
+       return dst;
+@@ -1707,4 +1714,5 @@ static HReg iselCondCode_R_wrk ( ISelEnv* env, IRExpr* e )
+          case Iop_CasCmpEQ32:
+             cc = LAcc_EQ;
++            extend = True;
+             break;
+          case Iop_CasCmpEQ64:
+@@ -1713,4 +1721,5 @@ static HReg iselCondCode_R_wrk ( ISelEnv* env, IRExpr* e )
+          case Iop_CasCmpNE32:
+             cc = LAcc_NE;
++            extend = True;
+             break;
+          case Iop_CasCmpNE64:
+@@ -1767,6 +1776,10 @@ static HReg iselCondCode_R_wrk ( ISelEnv* env, IRExpr* e )
+          /* Sign-extend */
+          LOONGARCH64RI* ri = LOONGARCH64RI_I(0, 5, False);
+-         addInstr(env, LOONGARCH64Instr_Binary(LAbin_SLLI_W, ri, src1, src1));
+-         addInstr(env, LOONGARCH64Instr_Binary(LAbin_SLLI_W, ri, src2, src2));
++         HReg tmp1 = newVRegI(env);
++         HReg tmp2 = newVRegI(env);
++         addInstr(env, LOONGARCH64Instr_Binary(LAbin_SLLI_W, ri, src1, tmp1));
++         addInstr(env, LOONGARCH64Instr_Binary(LAbin_SLLI_W, ri, src2, tmp2));
++         src1 = tmp1;
++         src2 = tmp2;
+       }
+       if (reverse) {
+@@ -2756,5 +2769,5 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
                 addInstr(env, LOONGARCH64Instr_VecUnary(LAvecun_VREPLGR2VR_D, hregZERO(), dst));
                 addInstr(env, LOONGARCH64Instr_VecBinary(op, LOONGARCH64RI_R(dst), src, dst));
 -               addInstr(env, LOONGARCH64Instr_VecBinary(LAvecbin_VNOR_V, LOONGARCH64RI_R(src), src, dst));
 +               addInstr(env, LOONGARCH64Instr_VecBinary(LAvecbin_VNOR_V, LOONGARCH64RI_R(dst), dst, dst));
                 return dst;
              }
-@@ -2793,4 +2793,10 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
+@@ -2793,4 +2806,10 @@ static HReg iselV128Expr_wrk ( ISelEnv* env, IRExpr* e )
                 return dst;
              }
 +            case Iop_Cnt8x16: {

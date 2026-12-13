@@ -158,8 +158,8 @@ ENV VALGRIND_LIB=/usr/local/libexec/valgrind
 ENV VALGRIND_INCLUDE=/usr/local/include
 RUN <<EOF
 case "${ARCH}:${ENV}" in
-    armhf:cross | loong64:cross | mips64el:cross) valgrind --error-exitcode=1 /bin/true ;;
+    armhf:cross) valgrind --error-exitcode=1 /bin/true ;;
     i386:* | armhf:*) ;;
-    *) valgrind --version ;;
+    *) valgrind --error-exitcode=1 /bin/true ;;
 esac
 EOF

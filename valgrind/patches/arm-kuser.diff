@@ -23,23 +23,33 @@ diff --git a/coregrind/m_redir.c b/coregrind/m_redir.c
 diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
 --- a/coregrind/m_trampoline.S
 +++ b/coregrind/m_trampoline.S
-@@ -675,4 +675,55 @@
+@@ -675,4 +675,81 @@
  VG_(trampoline_stuff_start):
 
 +.global VG_(arm_linux_REDIR_FOR_kuser_get_tls)
++.type   VG_(arm_linux_REDIR_FOR_kuser_get_tls),#function
 +VG_(arm_linux_REDIR_FOR_kuser_get_tls):
++        .cfi_startproc
 +        mrc p15, 0, r0, c13, c0, 3
 +        bx lr
++        .cfi_endproc
++.size   VG_(arm_linux_REDIR_FOR_kuser_get_tls), .-VG_(arm_linux_REDIR_FOR_kuser_get_tls)
 +
 +.global VG_(arm_linux_REDIR_FOR_kuser_memory_barrier)
++.type   VG_(arm_linux_REDIR_FOR_kuser_memory_barrier),#function
 +VG_(arm_linux_REDIR_FOR_kuser_memory_barrier):
++        .cfi_startproc
 +        dmb ish
 +        bx lr
++        .cfi_endproc
++.size   VG_(arm_linux_REDIR_FOR_kuser_memory_barrier), .-VG_(arm_linux_REDIR_FOR_kuser_memory_barrier)
 +
 +/* Both compare/exchange helpers return zero and set carry on success,
 +   or return a nonzero value and clear carry on failure. */
 +.global VG_(arm_linux_REDIR_FOR_kuser_cmpxchg)
++.type   VG_(arm_linux_REDIR_FOR_kuser_cmpxchg),#function
 +VG_(arm_linux_REDIR_FOR_kuser_cmpxchg):
++        .cfi_startproc
 +        dmb ish
 +1:      ldrex r3, [r2]
 +        cmp r3, r0
@@ -53,10 +63,19 @@ diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
 +3:      rsbs r0, r3, #0
 +        dmb ish
 +        bx lr
++        .cfi_endproc
++.size   VG_(arm_linux_REDIR_FOR_kuser_cmpxchg), .-VG_(arm_linux_REDIR_FOR_kuser_cmpxchg)
 +
 +.global VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64)
++.type   VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64),#function
 +VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64):
++        .cfi_startproc
 +        push {r4-r7}
++        .cfi_def_cfa_offset 16
++        .cfi_offset r4, -16
++        .cfi_offset r5, -12
++        .cfi_offset r6, -8
++        .cfi_offset r7, -4
 +        ldrd r4, r5, [r0]
 +        ldrd r6, r7, [r1]
 +        mov r3, r1
@@ -72,10 +91,17 @@ diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
 +2:      clrex
 +        mov r0, #1
 +3:      pop {r4-r7}
++        .cfi_def_cfa_offset 0
++        .cfi_restore r4
++        .cfi_restore r5
++        .cfi_restore r6
++        .cfi_restore r7
 +        mov r1, r3
 +        rsbs r0, r0, #0
 +        dmb ish
 +        bx lr
++        .cfi_endproc
++.size   VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64), .-VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64)
 +
  .global VG_(arm_linux_SUBST_FOR_sigreturn)
  .type   VG_(arm_linux_SUBST_FOR_sigreturn),#function

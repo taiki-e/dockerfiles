@@ -11,6 +11,7 @@ FROM --platform=amd64 ${BUILD_IMAGE} as build
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG ARCH
+ARG ENV
 ARG VALGRIND_REF
 RUN --mount=type=cache,target=/var/cache,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
@@ -115,6 +116,9 @@ apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recomm
     fi
     case "${ARCH}" in
         arm | armhf) git apply -- /tmp/patches/arm-common.diff ;;
+    esac
+    case "${ARCH}:${ENV}" in
+        arm:* | armhf:cross) git apply -- /tmp/patches/arm-kuser.diff ;;
     esac
     if [[ -f /tmp/patches/"${ARCH}".diff ]]; then
         git apply -- /tmp/patches/"${ARCH}".diff

@@ -29,6 +29,7 @@ stqcx
 texinfo
 tigervnc
 trixie
+tzst
 venv
 vfpv
 vicamo

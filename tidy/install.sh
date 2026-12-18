@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 set -CeEuo pipefail
 IFS=$'\n\t'
-# Adapted from https://github.com/taiki-e/install-action/blob/v2.81.4/main.sh.
+# Adapted from https://github.com/taiki-e/install-action/blob/v2.91.4/main.sh.
 
 rx() {
   (
@@ -74,8 +74,8 @@ download_and_extract() {
   installed_bin=()
   local tmp
   case "${tool}" in
-    # editorconfig-checker's binary name is renamed below
-    editorconfig-checker) installed_bin=("${bin_dir}/${tool}${exe}") ;;
+    # Their binary names are renamed below.
+    editorconfig-checker | oxfmt | yq) installed_bin=("${bin_dir}/${tool}${exe}") ;;
     *)
       for tmp in "${bin_in_archive[@]}"; do
         installed_bin+=("${bin_dir}/$(basename -- "${tmp}")")
@@ -88,6 +88,7 @@ download_and_extract() {
     *.tar.gz | *.tgz) tar_args+=('xzf') ;;
     *.tar.bz2 | *.tbz2) tar_args+=('xjf') ;;
     *.tar.xz | *.txz) tar_args+=('xJf') ;;
+    *.tar.zst | *.tzst) tar_args+=('xf') ;;
   esac
 
   mkdir -p -- "${tmp_dir}"
@@ -95,11 +96,13 @@ download_and_extract() {
     cd -- "${tmp_dir}"
     download_and_checksum "${url}" "${checksum}"
     if [[ ${#tar_args[@]} -gt 0 ]]; then
-      tar_args+=("tmp")
-      tar "${tar_args[@]}"
+      case "${url}" in
+        *.tar.zst | *.tzst) zstd -dc tmp | tar "${tar_args[@]}" - ;;
+        *) tar "${tar_args[@]}" tmp ;;
+      esac
       for tmp in "${bin_in_archive[@]}"; do
         case "${tool}" in
-          editorconfig-checker) mv -- "${tmp}" "${bin_dir}/${tool}${exe}" ;;
+          editorconfig-checker | oxfmt | yq) mv -- "${tmp}" "${bin_dir}/${tool}${exe}" ;;
           *) mv -- "${tmp}" "${bin_dir}/" ;;
         esac
       done
@@ -109,7 +112,7 @@ download_and_extract() {
           unzip -q tmp
           for tmp in "${bin_in_archive[@]}"; do
             case "${tool}" in
-              editorconfig-checker) mv -- "${tmp}" "${bin_dir}/${tool}${exe}" ;;
+              editorconfig-checker | oxfmt | yq) mv -- "${tmp}" "${bin_dir}/${tool}${exe}" ;;
               *) mv -- "${tmp}" "${bin_dir}/" ;;
             esac
           done
@@ -220,6 +223,7 @@ download_from_manifest() {
   download_from_download_info "$@"
 }
 download_from_download_info() {
+  local tool="$1"
   read_download_info "$@"
   download_and_extract "${url}" "${checksum}" "${bin_dir}" "${bin_in_archive[@]}"
 }
@@ -281,6 +285,7 @@ info "host platform: ${host_arch}_${host_os}"
 
 install_action_dir="/usr/local"
 tmp_dir="${install_action_dir}/tmp"
+trap -- 'rm -rf -- "${tmp_dir}"' EXIT
 cargo_bin="${install_action_dir}/bin"
 
 export CARGO_NET_RETRY=10
@@ -352,7 +357,7 @@ for tool in "${tools[@]}"; do
       else
         # https://github.com/rust-lang/rustup/tags
         # Run tools/rustup-hash.sh to get sha256 hash.
-        rustup_version=1.29.0
+        rustup_version=1.29.4
         # https://rust-lang.github.io/rustup/installation/other.html#manual-installation
         rust_target=''
         checksum=''
@@ -360,33 +365,14 @@ for tool in "${tools[@]}"; do
         case "${host_arch}" in
           x86_64)
             case "${host_env}" in
-              gnu) checksum=4acc9acc76d5079515b46346a485974457b5a79893cfb01112423c89aeb5aa10 ;;
-              musl) checksum=9cd3fda5fd293890e36ab271af6a786ee22084b5f6c2b83fd8323cec6f0992c1 ;;
+              gnu) checksum=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13 ;;
+              musl) checksum=a397e77f0ad7c5238e11a33ac1b3dfe93afe226fe58eea5193b137046c9e1fce ;;
             esac
             ;;
           aarch64)
             case "${host_env}" in
-              gnu) checksum=9732d6c5e2a098d3521fca8145d826ae0aaa067ef2385ead08e6feac88fa5792 ;;
-              musl) checksum=88761caacddb92cd79b0b1f939f3990ba1997d701a38b3e8dd6746a562f2a759 ;;
-            esac
-            ;;
-          powerpc64le)
-            case "${host_env}" in
-              gnu) checksum=4bfff85bd3967d988e14567aa9cc6ab0ea386f0ffeff0f9f14d23f0103bf1f97 ;;
-              musl) checksum=e15d033af90b7a55d170aac2d82cc28ddd96dbfcdda7c6d4eb8cb064a99c4646 ;;
-            esac
-            ;;
-          riscv64)
-            rust_target="${host_arch}gc-unknown-${host_os}-${host_env}"
-            # riscv64gc-unknown-linux-musl is tier 2 without host tools
-            case "${host_env}" in
-              gnu) checksum=7e43f2b2e6307d61da17a4dff61e6bceef408b8189822df64e1094590d2a70f9 ;;
-            esac
-            ;;
-          s390x)
-            # s390x-unknown-linux-musl is tier 3
-            case "${host_env}" in
-              gnu) checksum=66c2c132428b6b77803facb02cbdf33b89d20c00bd20da142be8cb651f2e7cd8 ;;
+              gnu) checksum=62688ed6e38d7331725d3d7d6029811188350be85d74f07f6edf22929a8a9125 ;;
+              musl) checksum=d1a89ace81f633bc00a712e34a95fb4131609ac7f1f1719657742709b18116c7 ;;
             esac
             ;;
         esac
@@ -409,8 +395,8 @@ for tool in "${tools[@]}"; do
       installed_bin=("rustc${exe}" "cargo${exe}")
       ;;
     protoc)
-      info "installing ${tool}@${version}"
       read_manifest "protoc" "${version}"
+      info "installing ${tool}@${version}"
       read_download_info "protoc" "${version}"
       bin_dir="${install_action_dir}/bin"
       include_dir="${install_action_dir}/include"

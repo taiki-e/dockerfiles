@@ -1,0 +1,93 @@
+diff --git a/coregrind/m_redir.c b/coregrind/m_redir.c
+--- a/coregrind/m_redir.c
++++ b/coregrind/m_redir.c
+@@ -1303,5 +1303,5 @@
+ /* Add a never-delete-me Active. */
+
+-__attribute__((unused)) /* only used on amd64 */
++__attribute__((unused)) /* only used on amd64 and arm */
+ static void add_hardwired_active ( Addr from, Addr to )
+ {
+@@ -1546,4 +1546,11 @@
+
+ #  elif defined(VGP_arm_linux)
++   /* QEMU user mode traps calls to the Linux kuser helpers, but does
++      not provide their instructions for VEX to translate. */
++   add_hardwired_active(0xffff0f60, (Addr)&VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64));
++   add_hardwired_active(0xffff0fa0, (Addr)&VG_(arm_linux_REDIR_FOR_kuser_memory_barrier));
++   add_hardwired_active(0xffff0fc0, (Addr)&VG_(arm_linux_REDIR_FOR_kuser_cmpxchg));
++   add_hardwired_active(0xffff0fe0, (Addr)&VG_(arm_linux_REDIR_FOR_kuser_get_tls));
++
+    /* If we're using memcheck, use these intercepts right from the
+       start, otherwise ld.so makes a lot of noise.  In most ARM-linux
+diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
+--- a/coregrind/m_trampoline.S
++++ b/coregrind/m_trampoline.S
+@@ -675,4 +675,55 @@
+ VG_(trampoline_stuff_start):
+
++.global VG_(arm_linux_REDIR_FOR_kuser_get_tls)
++VG_(arm_linux_REDIR_FOR_kuser_get_tls):
++        mrc p15, 0, r0, c13, c0, 3
++        bx lr
++
++.global VG_(arm_linux_REDIR_FOR_kuser_memory_barrier)
++VG_(arm_linux_REDIR_FOR_kuser_memory_barrier):
++        dmb ish
++        bx lr
++
++/* Both compare/exchange helpers return zero and set carry on success,
++   or return a nonzero value and clear carry on failure. */
++.global VG_(arm_linux_REDIR_FOR_kuser_cmpxchg)
++VG_(arm_linux_REDIR_FOR_kuser_cmpxchg):
++        dmb ish
++1:      ldrex r3, [r2]
++        cmp r3, r0
++        bne 2f
++        strex r3, r1, [r2]
++        cmp r3, #0
++        bne 1b
++        b 3f
++2:      clrex
++        mov r3, #1
++3:      rsbs r0, r3, #0
++        dmb ish
++        bx lr
++
++.global VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64)
++VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64):
++        push {r4-r7}
++        ldrd r4, r5, [r0]
++        ldrd r6, r7, [r1]
++        mov r3, r1
++        dmb ish
++1:      ldrexd r0, r1, [r2]
++        cmp r0, r4
++        cmpeq r1, r5
++        bne 2f
++        strexd r0, r6, r7, [r2]
++        cmp r0, #0
++        bne 1b
++        b 3f
++2:      clrex
++        mov r0, #1
++3:      pop {r4-r7}
++        mov r1, r3
++        rsbs r0, r0, #0
++        dmb ish
++        bx lr
++
+ .global VG_(arm_linux_SUBST_FOR_sigreturn)
+ .type   VG_(arm_linux_SUBST_FOR_sigreturn),#function
+diff --git a/coregrind/pub_core_trampoline.h b/coregrind/pub_core_trampoline.h
+--- a/coregrind/pub_core_trampoline.h
++++ b/coregrind/pub_core_trampoline.h
+@@ -113,4 +113,8 @@
+ extern Addr  VG_(arm_linux_SUBST_FOR_sigreturn);
+ extern Addr  VG_(arm_linux_SUBST_FOR_rt_sigreturn);
++extern Addr  VG_(arm_linux_REDIR_FOR_kuser_cmpxchg64);
++extern Addr  VG_(arm_linux_REDIR_FOR_kuser_memory_barrier);
++extern Addr  VG_(arm_linux_REDIR_FOR_kuser_cmpxchg);
++extern Addr  VG_(arm_linux_REDIR_FOR_kuser_get_tls);
+ extern UInt  VG_(arm_linux_REDIR_FOR_strlen)( void* );
+ extern void* VG_(arm_linux_REDIR_FOR_index) ( void*, Int );

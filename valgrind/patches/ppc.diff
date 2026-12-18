@@ -1,0 +1,11 @@
+diff --git a/memcheck/mc_machine.c b/memcheck/mc_machine.c
+--- a/memcheck/mc_machine.c
++++ b/memcheck/mc_machine.c
+@@ -461,6 +461,7 @@
+    if (o == GOF(VSCR)      && sz == 4) return -1;
+    if (o == GOF(REDIR_SP)  && sz == 4) return -1;
+    if (o == GOF(SPRG3_RO)  && sz == 4) return -1;
++   if (o == GOF(syscall_flag) && sz == 4) return -1;
+
+    // With ISA 2.06, the "Vector-Scalar Floating-point" category
+    // provides facilities to support vector and scalar binary floating-

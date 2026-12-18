@@ -70,26 +70,38 @@ jobs:
           # --------------------------------------------------------------------
           # valgrind
           - package: valgrind
-            arch: amd64
+            arch: amd64 # AMD64/Linux
           - package: valgrind
-            arch: arm64
+            arch: arm64 # ARM64/Linux
           - package: valgrind
-            arch: armhf
+            arch: arm # ARM32/Linux
+            qemu: arm
+          - package: valgrind
+            arch: armhf # ARM32/Linux
             qemu: arm64,arm
           - package: valgrind
-            arch: i386
+            arch: i386 # X86/Linux
           - package: valgrind
             arch: loong64
             qemu: loong64
           - package: valgrind
-            arch: mips64el
+            arch: mipsel # MIPS32/Linux
+            qemu: mipsle
+          - package: valgrind
+            arch: mips64el # MIPS64/Linux
             qemu: mips64le
           - package: valgrind
-            arch: ppc64el
+            arch: ppc # PPC32/Linux
+            qemu: ppc
           - package: valgrind
-            arch: riscv64
+            arch: ppc64 # PPC64BE/Linux
+            qemu: ppc64
           - package: valgrind
-            arch: s390x
+            arch: ppc64el # PPC64LE/Linux
+          - package: valgrind
+            arch: riscv64 # RISCV64/Linux
+          - package: valgrind
+            arch: s390x # S390X/Linux
           # --------------------------------------------------------------------
           # vnc
           - package: vnc

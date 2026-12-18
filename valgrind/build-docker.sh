@@ -51,22 +51,30 @@ build() {
       target="${env}"
       case "${arch}" in
         amd64 | i386) platform=linux/amd64 ;;
+        arm)
+          # Use Debian armel as the base. Valgrind itself requires ARMv7.
+          platform=linux/arm/v7
+          build_args+=(--build-arg RUNTIME_PLATFORM=linux/arm/v5)
+          ;;
         armhf)
           case "${env}" in
-            cross)
-              platform=linux/arm/v7
-              build_args+=(--build-arg RUNTIME_IMAGE=armhf-cross)
-              ;;
+            cross) platform=linux/arm/v7 ;;
             *) platform=linux/arm64/v8 ;;
           esac
           ;;
         arm64) platform=linux/arm64/v8 ;;
         loong64) platform=linux/loong64 ;;
+        mipsel) platform=linux/mipsle ;;
         mips64el) platform=linux/mips64le ;;
+        ppc) platform=linux/ppc ;;
+        ppc64) platform=linux/ppc64 ;;
         ppc64el) platform=linux/ppc64le ;;
         riscv64) platform=linux/riscv64 ;;
         s390x) platform=linux/s390x ;;
         *) bail "unrecognized dpkg arch '${arch}'" ;;
+      esac
+      case "${platform}" in
+        linux/arm/* | linux/mipsle | linux/ppc) build_args+=(--build-arg RUNTIME_STAGE=cross32) ;;
       esac
       ;;
   esac
@@ -81,14 +89,27 @@ build() {
       # https://github.com/loong64/docker-library/pkgs/container/debian
       build_args+=(
         --build-arg BUILD_IMAGE=debian:13
-        --build-arg RUNTIME_IMAGE=ghcr.io/loong64/debian:forky-20261203@sha256:346466e38edfefb456cdd2349ce0eb23898b4adfffb58c3e99f35d8659b892b4
+        --build-arg RUNTIME_IMAGE=ghcr.io/loong64/debian:forky-20261203-slim@sha256:bbcb547d2a032a6adb8be491599fb8096a5de446edfc914ca84f4f4a646a2acc
       )
       ;;
-    mips64el)
-      # Recent debian:12 images no longer include linux/mips64le.
+    arm | mips64el)
+      # Recent debian:12 images no longer include linux/arm/v5 or linux/mips64le.
       build_args+=(
         --build-arg BUILD_IMAGE=debian:12
-        --build-arg RUNTIME_IMAGE=debian:bookworm-20260713@sha256:9344f8b8992482f80cba753f323adeaf17690076c095ccff6cc9536be98185dc
+        --build-arg RUNTIME_IMAGE=debian:bookworm-20260713-slim@sha256:7b140f374b289a7c2befc338f42ebe6441b7ea838a042bbd5acbfca6ec875818
+      )
+      ;;
+    # https://hub.docker.com/r/vicamo/debian
+    mipsel)
+      build_args+=(
+        --build-arg BUILD_IMAGE=debian:12
+        --build-arg RUNTIME_IMAGE=vicamo/debian:12.14-slim@sha256:9c5c96999e9aa0f44ec029b683eb66cbd3f2fb9045604ab9930261325ad71e6d
+      )
+      ;;
+    ppc | ppc64)
+      build_args+=(
+        --build-arg BUILD_IMAGE=debian:12
+        --build-arg RUNTIME_IMAGE=vicamo/debian:sid-slim@sha256:8a12cf620cbe5ad27b9194d5c4352354c8f126c890b9501a1c7b3bd1751ba2cc
       )
       ;;
   esac
@@ -106,7 +127,7 @@ build() {
     )
   fi
   case "${arch}" in
-    mips64el | ppc64el)
+    mipsel | mips64el | ppc64el)
       local alias_arch="${arch%el}le"
       build_args+=(
         --tag "${repository}:${valgrind_version}-${alias_arch}${target:+"-${target}"}"
@@ -128,8 +149,7 @@ log_file="${log_dir}/build-docker-${arch}-${time}.log"
 mkdir -p -- "${log_dir}"
 case "${arch}" in
   amd64 | arm64 | armhf | i386) env='' ;;
-  loong64 | mips64el | ppc64el | riscv64 | s390x) env=cross ;;
-  *) bail "unrecognized arch '${arch}'" ;;
+  *) env=cross ;;
 esac
 printf 'info: build log will be saved at %s\n' "${log_file}"
 build dist "$@" 2>&1 | tee -- "${log_file}"

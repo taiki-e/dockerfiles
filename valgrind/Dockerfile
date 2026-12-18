@@ -4,6 +4,8 @@
 ARG UBUNTU_VERSION=24.04
 ARG BUILD_IMAGE=ubuntu:${UBUNTU_VERSION}
 ARG RUNTIME_IMAGE=ubuntu:${UBUNTU_VERSION}
+ARG RUNTIME_PLATFORM=${TARGETPLATFORM}
+ARG RUNTIME_STAGE=runtime
 
 FROM --platform=amd64 ${BUILD_IMAGE} as build
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
@@ -33,6 +35,13 @@ case "${ARCH}" in
         export CC=aarch64-linux-gnu-gcc
         configure_args+=(--host=aarch64-linux-gnu --enable-only64bit)
         ;;
+    arm)
+        packages+=(gcc-arm-linux-gnueabi libc6-dev-armel-cross)
+        export CC=arm-linux-gnueabi-gcc
+        # Valgrind needs ARMv7 instructions even with Debian's armel ABI.
+        export CFLAGS="${CFLAGS} -march=armv7-a -mfloat-abi=soft -marm"
+        configure_args+=(--host=arm-linux-gnueabi)
+        ;;
     armhf)
         packages+=(gcc-arm-linux-gnueabihf libc6-dev-armhf-cross)
         export CC=arm-linux-gnueabihf-gcc
@@ -50,10 +59,25 @@ case "${ARCH}" in
         export CC=loongarch64-linux-gnu-gcc
         configure_args+=(--host=loongarch64-linux-gnu --enable-only64bit)
         ;;
+    mipsel)
+        packages+=(gcc-mipsel-linux-gnu libc6-dev-mipsel-cross)
+        export CC=mipsel-linux-gnu-gcc
+        configure_args+=(--host=mipsel-linux-gnu)
+        ;;
     mips64el)
         packages+=(gcc-mips64el-linux-gnuabi64 libc6-dev-mips64el-cross)
         export CC=mips64el-linux-gnuabi64-gcc
         configure_args+=(--host=mips64el-linux-gnuabi64 --enable-only64bit)
+        ;;
+    ppc)
+        packages+=(gcc-powerpc-linux-gnu libc6-dev-powerpc-cross)
+        export CC=powerpc-linux-gnu-gcc
+        configure_args+=(--host=powerpc-linux-gnu)
+        ;;
+    ppc64)
+        packages+=(gcc-powerpc64-linux-gnu libc6-dev-ppc64-cross)
+        export CC=powerpc64-linux-gnu-gcc
+        configure_args+=(--host=powerpc64-linux-gnu --enable-only64bit)
         ;;
     ppc64el)
         packages+=(gcc-powerpc64le-linux-gnu libc6-dev-ppc64el-cross)
@@ -89,6 +113,9 @@ apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recomm
     if [[ -f /tmp/patches/"${VALGRIND_REF}".diff ]]; then
         git apply -- /tmp/patches/"${VALGRIND_REF}".diff
     fi
+    case "${ARCH}" in
+        arm | armhf) git apply -- /tmp/patches/arm-common.diff ;;
+    esac
     if [[ -f /tmp/patches/"${ARCH}".diff ]]; then
         git apply -- /tmp/patches/"${ARCH}".diff
     fi
@@ -109,12 +136,14 @@ SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 COPY --from=build /valgrind /valgrind
 
-FROM ubuntu:"${UBUNTU_VERSION}" AS armhf-cross
-# qemu-arm inherits the runner's 16 MiB stack limit. Its guard page then
+FROM --platform=${RUNTIME_PLATFORM} ${RUNTIME_IMAGE} AS runtime
+
+FROM runtime AS cross32
+# 32-bit qemu-user inherits the runner's 16 MiB stack limit. Its guard page then
 # overlaps the client stack Valgrind places 16 MiB below the initial SP.
 ENV QEMU_STACK_SIZE=8M
 
-FROM ${RUNTIME_IMAGE}
+FROM ${RUNTIME_STAGE}
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG ARCH
@@ -158,7 +187,8 @@ ENV VALGRIND_LIB=/usr/local/libexec/valgrind
 ENV VALGRIND_INCLUDE=/usr/local/include
 RUN <<EOF
 case "${ARCH}:${ENV}" in
-    armhf:cross) valgrind --error-exitcode=1 /bin/true ;;
+    ppc:cross) valgrind --error-exitcode=1 --track-origins=yes /bin/true ;;
+    *:cross) valgrind --error-exitcode=1 /bin/true ;;
     i386:* | armhf:*) ;;
     *) valgrind --error-exitcode=1 /bin/true ;;
 esac

@@ -6,6 +6,7 @@ buildx
 dotprod
 ELTS
 groff
+kuser
 LDFLAGS
 libclang
 libexec
@@ -15,6 +16,7 @@ marm
 mediatypes
 mfloat
 mfpu
+mipsle
 nodesource
 nodistro
 novnc
@@ -27,5 +29,6 @@ tigervnc
 trixie
 venv
 vfpv
+vicamo
 websockify
 xscale

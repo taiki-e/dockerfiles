@@ -1,0 +1,36 @@
+diff --git a/VEX/priv/guest_arm_toIR.c b/VEX/priv/guest_arm_toIR.c
+--- a/VEX/priv/guest_arm_toIR.c
++++ b/VEX/priv/guest_arm_toIR.c
+@@ -18696,11 +18696,14 @@ DisResult disInstr_ARM_WRK (
+    */
+    /* v6 */ /* mcr 15, 0, rT, c7, c10, 5 */
+-   if (0xEE070FBA == (insn & 0xFFFF0FFF)) {
++   if (0x0E070FBA == (insn & 0x0FFF0FFF)) {
+       UInt rT = INSN(15,12);
+       if (rT <= 14) {
+          /* mcr 15, 0, rT, c7, c10, 5 (v6) equiv to DMB (v7).  Data
+             Memory Barrier -- ensures ordering of memory accesses. */
++         if (condT != IRTemp_INVALID)
++            mk_skip_over_A32_if_cond_is_false( condT );
+          stmt( IRStmt_MBE(Imbe_Fence) );
+-         DIP("mcr 15, 0, r%u, c7, c10, 5 (data memory barrier)\n", rT);
++         DIP("mcr%s 15, 0, r%u, c7, c10, 5 (data memory barrier)\n",
++             nCC(INSN_COND), rT);
+          goto decode_success;
+       }
+@@ -22991,4 +22994,15 @@ DisResult disInstr_THUMB_WRK (
+    }
+
++   /* Thumb-2 encoding of the legacy CP15 data memory barrier. */
++   if (INSN0(15,0) == 0xEE07 && INSN1(11,0) == 0x0FBA) {
++      UInt rT = INSN1(15,12);
++      if (!isBadRegT(rT)) {
++         mk_skip_over_T32_if_cond_is_false( condT );
++         stmt( IRStmt_MBE(Imbe_Fence) );
++         DIP("mcr p15, 0, r%u, c7, c10, 5 (data memory barrier)\n", rT);
++         goto decode_success;
++      }
++   }
++
+    /* -------------- v7 barrier insns -------------- */
+    if (INSN0(15,0) == 0xF3BF && (INSN1(15,0) & 0xFF00) == 0x8F00) {

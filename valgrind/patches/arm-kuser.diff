@@ -23,7 +23,7 @@ diff --git a/coregrind/m_redir.c b/coregrind/m_redir.c
 diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
 --- a/coregrind/m_trampoline.S
 +++ b/coregrind/m_trampoline.S
-@@ -675,4 +675,81 @@
+@@ -675,4 +675,83 @@
  VG_(trampoline_stuff_start):
 
 +.global VG_(arm_linux_REDIR_FOR_kuser_get_tls)
@@ -53,6 +53,8 @@ diff --git a/coregrind/m_trampoline.S b/coregrind/m_trampoline.S
 +        dmb ish
 +1:      ldrex r3, [r2]
 +        cmp r3, r0
++.global VG_(arm_linux_kuser_cmpxchg_bne)
++VG_(arm_linux_kuser_cmpxchg_bne):
 +        bne 2f
 +        strex r3, r1, [r2]
 +        cmp r3, #0
@@ -117,3 +119,63 @@ diff --git a/coregrind/pub_core_trampoline.h b/coregrind/pub_core_trampoline.h
 +extern Addr  VG_(arm_linux_REDIR_FOR_kuser_get_tls);
  extern UInt  VG_(arm_linux_REDIR_FOR_strlen)( void* );
  extern void* VG_(arm_linux_REDIR_FOR_index) ( void*, Int );
+diff --git a/memcheck/mc_errors.c b/memcheck/mc_errors.c
+--- a/memcheck/mc_errors.c
++++ b/memcheck/mc_errors.c
+@@ -36,4 +36,5 @@
+ #include "pub_tool_libcprint.h"
+ #include "pub_tool_machine.h"
++#include "pub_tool_guest.h"
+ #include "pub_tool_mallocfree.h"
+ #include "pub_tool_options.h"
+@@ -930,7 +931,50 @@
+ }
+
++#if defined(VGP_arm_linux)
++/* A byte or halfword update via __kuser_cmpxchg compares the enclosing
++   word, including any uninitialised neighbours. Only disregard bits
++   passed through unchanged in the expected, desired and loaded words.
++   See COMMENT_ON_CasCmpEQ in mc_translate.c. */
++static Bool kuser_cmpxchg_passthrough ( ThreadId tid )
++{
++   extern UChar VG_(arm_linux_kuser_cmpxchg_bne)[];
++   if (MC_(clo_mc_level) != 3
++       || VG_(get_IP)(tid) != (Addr)VG_(arm_linux_kuser_cmpxchg_bne))
++      return False;
++
++   /* r0 = expected, r1 = desired, r2 = address, r3 = LDREX result. */
++   const Int off = offsetof(VexGuestARMState, guest_R0);
++   UInt r[4], v[4], o[4];
++   VG_(get_shadow_regs_area)(tid, (UChar*)v, 1, off, sizeof v);
++   if (!v[0] || v[0] != v[1] || v[0] != v[3])
++      return False;
++   /* Check the origins of the two compared values. The desired word
++      may also carry an origin from a masked-out operand. */
++   VG_(get_shadow_regs_area)(tid, (UChar*)o, 2, off, sizeof o);
++   if (o[0] != o[3] || !VG_(is_plausible_ECU)(o[0] & ~3U))
++      return False;
++
++   /* All differences must fit in one fully defined byte or aligned
++      halfword. A defined byte elsewhere in the word is not enough. */
++   VG_(get_shadow_regs_area)(tid, (UChar*)r, 0, off, sizeof r);
++   const UInt diff = (r[0] ^ r[1]) | (r[0] ^ r[3]);
++   for (Int width = 8; width <= 16; width += 8) {
++      for (Int i = 0; i < 32; i += width) {
++         const UInt mask = ((1U << width) - 1) << i;
++         if (!(v[0] & mask) && !(diff & ~mask))
++            return True;
++      }
++   }
++   return False;
++}
++#endif
++
+ void MC_(record_cond_error) ( ThreadId tid, UInt otag )
+ {
+    MC_Error extra;
++#if defined(VGP_arm_linux)
++   if (kuser_cmpxchg_passthrough(tid))
++      return;
++#endif
+    tl_assert( MC_(clo_mc_level) >= 2 );
+    if (otag > 0)

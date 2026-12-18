@@ -1,0 +1,231 @@
+diff --git a/VEX/priv/guest_ppc_toIR.c b/VEX/priv/guest_ppc_toIR.c
+--- a/VEX/priv/guest_ppc_toIR.c
++++ b/VEX/priv/guest_ppc_toIR.c
+@@ -11136,17 +11136,10 @@ static Bool dis_memsync ( UInt prefix, UInt theInstr,
+          // and actually do the load
+          if (mode64) {
+-            if (host_endness == VexEndnessBE) {
+-               stmt( stmt_load( res_hi,
+-                                mkexpr(EA), NULL/*this is a load*/) );
+-               stmt( stmt_load( res_lo,
+-                                binop(Iop_Add64, mkexpr(EA), mkU64(8) ),
+-                                NULL/*this is a load*/) );
+-	    } else {
+-               stmt( stmt_load( res_lo,
+-                                mkexpr(EA), NULL/*this is a load*/) );
+-               stmt( stmt_load( res_hi,
+-                                binop(Iop_Add64, mkexpr(EA), mkU64(8) ),
+-                                NULL/*this is a load*/) );
+-            }
++            /* Use one reservation for the entire quadword. The even
++               register holds its high half in both byte orders. */
++            IRTemp pair = newTemp(Ity_I128);
++            stmt( stmt_load(pair, mkexpr(EA), NULL) );
++            assign(res_hi, unop(Iop_128HIto64, mkexpr(pair)));
++            assign(res_lo, unop(Iop_128to64, mkexpr(pair)));
+          } else {
+             stmt( stmt_load( res_hi,
+@@ -11184,13 +11177,6 @@ static Bool dis_memsync ( UInt prefix, UInt theInstr,
+
+          if (mode64) {
+-            if (host_endness == VexEndnessBE) {
+-               stmt( stmt_load( resSC, mkexpr(EA), mkexpr(rS_hi) ) );
+-               store( binop( Iop_Add64, mkexpr(EA), mkU64(8) ),
+-                      mkexpr(rS_lo) );
+-	    } else {
+-               stmt( stmt_load( resSC, mkexpr(EA), mkexpr(rS_lo) ) );
+-               store( binop( Iop_Add64, mkexpr(EA), mkU64(8) ),
+-                      mkexpr(rS_hi) );
+-	    }
++            IRExpr* pair = binop(Iop_64HLto128, mkexpr(rS_hi), mkexpr(rS_lo));
++            stmt( stmt_load(resSC, mkexpr(EA), pair) );
+          } else {
+             stmt( stmt_load( resSC, binop( Iop_Add32,
+@@ -37386,4 +37372,5 @@ DisResult disInstr_PPC_WRK (
+
+       case 0x114: case 0x0B6: // lqarx, stqcx.
++         if (!allow_isa_2_07) goto decode_noP8;
+          if (dis_memsync( prefix, theInstr, allow_isa_3_0, allow_isa_3_1 ))
+             goto decode_success;
+diff --git a/VEX/priv/host_ppc_defs.c b/VEX/priv/host_ppc_defs.c
+--- a/VEX/priv/host_ppc_defs.c
++++ b/VEX/priv/host_ppc_defs.c
+@@ -983,6 +983,7 @@ PPCInstr* PPCInstr_LoadL ( UChar sz,
+    i->Pin.LoadL.src  = src;
+    i->Pin.LoadL.dst  = dst;
+-   vassert(sz == 1 || sz == 2 || sz == 4 || sz == 8);
+-   if (sz == 8) vassert(mode64);
++   vassert(sz == 1 || sz == 2 || sz == 4 || sz == 8 || sz == 16);
++   if (sz >= 8) vassert(mode64);
++   if (sz == 16) vassert(sameHReg(dst, hregPPC_GPR8(mode64)));
+    return i;
+ }
+@@ -1004,6 +1005,7 @@ PPCInstr* PPCInstr_StoreC ( UChar sz, HReg dst, HReg src, Bool mode64 ) {
+    i->Pin.StoreC.src = src;
+    i->Pin.StoreC.dst = dst;
+-   vassert(sz == 1 || sz == 2 || sz == 4 || sz == 8);
+-   if (sz == 8) vassert(mode64);
++   vassert(sz == 1 || sz == 2 || sz == 4 || sz == 8 || sz == 16);
++   if (sz >= 8) vassert(mode64);
++   if (sz == 16) vassert(sameHReg(src, hregPPC_GPR8(mode64)));
+    return i;
+ }
+@@ -1836,5 +1838,5 @@ void ppPPCInstr ( const PPCInstr* i, Bool mode64 )
+    case Pin_LoadL: {
+       UChar sz = i->Pin.LoadL.sz;
+-      HChar c_sz = sz==1 ? 'b' : sz==2 ? 'h' : sz==4 ? 'w' : 'd';
++      HChar c_sz = sz==1 ? 'b' : sz==2 ? 'h' : sz==4 ? 'w' : sz==8 ? 'd' : 'q';
+       vex_printf("l%carx ", c_sz);
+       ppHRegPPC(i->Pin.LoadL.dst);
+@@ -1855,5 +1857,5 @@ void ppPPCInstr ( const PPCInstr* i, Bool mode64 )
+    case Pin_StoreC: {
+       UChar sz = i->Pin.StoreC.sz;
+-      HChar c_sz = sz==1 ? 'b' : sz==2 ? 'h' : sz==4 ? 'w' : 'd';
++      HChar c_sz = sz==1 ? 'b' : sz==2 ? 'h' : sz==4 ? 'w' : sz==8 ? 'd' : 'q';
+       vex_printf("st%ccx. ", c_sz);
+       ppHRegPPC(i->Pin.StoreC.src);
+@@ -2604,4 +2606,6 @@ void getRegUsage_PPCInstr ( HRegUsage* u, const PPCInstr* i, Bool mode64 )
+       addHRegUse(u, HRmRead,  i->Pin.LoadL.src);
+       addHRegUse(u, HRmWrite, i->Pin.LoadL.dst);
++      if (i->Pin.LoadL.sz == 16)
++         addHRegUse(u, HRmWrite, hregPPC_GPR9(mode64));
+       return;
+    case Pin_Store:
+@@ -2612,4 +2616,6 @@ void getRegUsage_PPCInstr ( HRegUsage* u, const PPCInstr* i, Bool mode64 )
+       addHRegUse(u, HRmRead, i->Pin.StoreC.src);
+       addHRegUse(u, HRmRead, i->Pin.StoreC.dst);
++      if (i->Pin.StoreC.sz == 16)
++         addHRegUse(u, HRmRead, hregPPC_GPR9(mode64));
+       return;
+    case Pin_Set:
+@@ -4868,4 +4874,9 @@ Int emit_PPCInstr ( /*MB_MOD*/Bool* is_profInc,
+          goto done;
+       }
++      if (i->Pin.LoadL.sz == 16 && mode64) {
++         p = mkFormX(p, 31, 8, 0, iregEnc(i->Pin.LoadL.src, mode64),
++                     276, 0, endness_host);
++         goto done;
++      }
+       goto bad;
+    }
+@@ -4978,4 +4989,9 @@ Int emit_PPCInstr ( /*MB_MOD*/Bool* is_profInc,
+          goto done;
+       }
++      if (i->Pin.StoreC.sz == 16 && mode64) {
++         p = mkFormX(p, 31, 8, 0, iregEnc(i->Pin.StoreC.dst, mode64),
++                     182, 1, endness_host);
++         goto done;
++      }
+       goto bad;
+    }
+diff --git a/VEX/priv/host_ppc_isel.c b/VEX/priv/host_ppc_isel.c
+--- a/VEX/priv/host_ppc_isel.c
++++ b/VEX/priv/host_ppc_isel.c
+@@ -3337,4 +3337,12 @@ static void iselInt128Expr_wrk ( HReg* rHi, HReg* rLo, ISelEnv* env,
+    }
+
++   /* Memcheck uses a zero shadow with --undef-value-errors=no. */
++   if (e->tag == Iex_Const && e->Iex.Const.con->Ico.U128 == 0) {
++      HReg zero = newVRegI(env);
++      addInstr(env, PPCInstr_LI(zero, 0, mode64));
++      *rHi = *rLo = zero;
++      return;
++   }
++
+    /* 128-bit GET */
+    if (e->tag == Iex_Get) {
+@@ -6902,4 +6910,15 @@ static void iselStmt ( ISelEnv* env, IRStmt* stmt, IREndness IEndianess )
+             return;
+          }
++         if (tyRes == Ity_I128 && mode64) {
++            /* lqarx requires an even/odd pair distinct from its address. */
++            HReg hi, lo;
++            lookupIRTempPair(&hi, &lo, env, res);
++            addInstr(env, mk_iMOVds_RR(hregPPC_GPR7(mode64), r_addr));
++            addInstr(env, PPCInstr_LoadL(16, hregPPC_GPR8(mode64),
++                                         hregPPC_GPR7(mode64), mode64));
++            addInstr(env, mk_iMOVds_RR(hi, hregPPC_GPR8(mode64)));
++            addInstr(env, mk_iMOVds_RR(lo, hregPPC_GPR9(mode64)));
++            return;
++         }
+          /* fallthru */;
+       } else {
+@@ -6907,6 +6926,5 @@ static void iselStmt ( ISelEnv* env, IRStmt* stmt, IREndness IEndianess )
+          HReg   r_res  = lookupIRTemp(env, res); /* :: Ity_I1 */
+          HReg   r_a    = iselWordExpr_R(env, stmt->Ist.LLSC.addr, IEndianess);
+-         HReg   r_src  = iselWordExpr_R(env, stmt->Ist.LLSC.storedata,
+-                                        IEndianess);
++         HReg   r_src;
+          HReg   r_tmp  = newVRegI(env);
+          IRType tyData = typeOfIRExpr(env->type_env,
+@@ -6914,8 +6932,21 @@ static void iselStmt ( ISelEnv* env, IRStmt* stmt, IREndness IEndianess )
+          vassert(tyRes == Ity_I1);
+          if (tyData == Ity_I8 || tyData == Ity_I16 || tyData == Ity_I32 ||
+-            (tyData == Ity_I64 && mode64)) {
++            ((tyData == Ity_I64 || tyData == Ity_I128) && mode64)) {
+             int size = 0;
+
+-            if (tyData == Ity_I64)
++            if (tyData == Ity_I128) {
++               HReg hi, lo;
++               iselInt128Expr(&hi, &lo, env, stmt->Ist.LLSC.storedata,
++                              IEndianess);
++               r_src = hregPPC_GPR8(mode64);
++               addInstr(env, mk_iMOVds_RR(r_src, hi));
++               addInstr(env, mk_iMOVds_RR(hregPPC_GPR9(mode64), lo));
++            } else {
++               r_src = iselWordExpr_R(env, stmt->Ist.LLSC.storedata,
++                                      IEndianess);
++            }
++            if (tyData == Ity_I128)
++               size = 16;
++            else if (tyData == Ity_I64)
+                size = 8;
+             else if (tyData == Ity_I32)
+diff --git a/memcheck/mc_translate.c b/memcheck/mc_translate.c
+--- a/memcheck/mc_translate.c
++++ b/memcheck/mc_translate.c
+@@ -6323,4 +6323,5 @@ void do_shadow_Store ( MCEnv* mce,
+       switch (ty) {
+          case Ity_V128: /* we'll use the helper twice */
++         case Ity_I128: /* use the helper twice */
+          case Ity_I64: helper = &MC_(helperc_STOREV64be);
+                        hname = "MC_(helperc_STOREV64be)";
+@@ -7257,4 +7258,13 @@ static void do_shadow_LLSC ( MCEnv*    mce,
+       tl_assert(resTy == Ity_I128 || resTy == Ity_I64 || resTy == Ity_I32
+                 || resTy == Ity_I16 || resTy == Ity_I8);
++      /* Keep the I128 shadow in integer registers on PowerPC. */
++      if (resTy == Ity_I128) {
++         IRAtom* hi = expr2vbits_Load(mce, stEnd, Ity_I64, stAddr,
++                                      stEnd == Iend_BE ? 0 : 8, NULL);
++         IRAtom* lo = expr2vbits_Load(mce, stEnd, Ity_I64, stAddr,
++                                      stEnd == Iend_BE ? 8 : 0, NULL);
++         assign('V', mce, resTmp, binop(Iop_64HLto128, hi, lo));
++         return;
++      }
+       assign( 'V', mce, resTmp,
+                    expr2vbits_Load(
+@@ -9134,4 +9144,23 @@ IRSB* MC_(instrument) ( VgCallbackClosure* closure,
+       }
+
++      /* A failed stqcx. must leave both the data and its shadow intact.
++         Emit the store first so its success bit can guard both updates. */
++      if (st->tag == Ist_LLSC && st->Ist.LLSC.storedata &&
++          typeOfIRExpr(sb_in->tyenv, st->Ist.LLSC.storedata) == Ity_I128) {
++         IRTemp result = st->Ist.LLSC.result;
++         IRAtom* addr = st->Ist.LLSC.addr;
++         IRAtom* data = st->Ist.LLSC.storedata;
++         IRAtom* success = mkexpr(result);
++         complainIfUndefined(&mce, addr, NULL);
++         stmt('C', &mce, st);
++         if (MC_(clo_mc_level) == 3) {
++            do_origins_Store_guarded(&mce, st->Ist.LLSC.end, addr, data, success);
++            assign('B', &mce, findShadowTmpB(&mce, result), mkU32(0));
++         }
++         do_shadow_Store(&mce, st->Ist.LLSC.end, addr, 0, data, NULL, success);
++         assign('V', &mce, findShadowTmpV(&mce, result), definedOfType(Ity_I1));
++         continue;
++      }
++
+       if (MC_(clo_mc_level) == 3) {
+          /* See comments on case Ist_CAS below. */

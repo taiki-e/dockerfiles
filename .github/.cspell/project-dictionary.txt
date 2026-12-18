@@ -12,6 +12,7 @@ libclang
 libexec
 lintian
 loong
+lqarx
 marm
 mediatypes
 mfloat
@@ -24,6 +25,7 @@ opencontainers
 oraclelinux
 rockylinux
 rootfs
+stqcx
 texinfo
 tigervnc
 trixie

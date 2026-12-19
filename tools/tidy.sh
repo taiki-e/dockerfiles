@@ -102,18 +102,26 @@ else
   common_args+=(--user "${user}")
 fi
 
+bind_mount() {
+  local source="$1" target="$2"
+  case "${source}${target}" in
+    *[,\"$'\r\n']*) printf -- '--mount=type=bind,"source=%s","target=%s"%s' "${source//\"/\"\"}" "${target//\"/\"\"}" "${3:+,${3}}" ;;
+    *) printf -- '--mount=type=bind,source=%s,target=%s%s' "${source}" "${target}" "${3:+,${3}}" ;;
+  esac
+}
+
 # Map ignored files (e.g., .env) to dummy files.
-while IFS= read -r path; do
+git status --porcelain=v1 --ignored --untracked-files=normal --no-renames -z >"${tmp}/status"
+while IFS= read -r -d '' entry; do
+  [[ "${entry}" == '!! '* ]] || continue
+  path=${entry#'!! '}
   if [[ -d "${path}" ]]; then
-    common_args+=(
-      --mount "type=bind,source=${tmp}/dummy-dir,target=${workdir}/${path},readonly"
-    )
+    source="${tmp}/dummy-dir"
   else
-    common_args+=(
-      --mount "type=bind,source=${tmp}/dummy,target=${workdir}/${path},readonly"
-    )
+    source="${tmp}/dummy"
   fi
-done < <(git status --porcelain --ignored | grep -E '^!!' | cut -d' ' -f2)
+  common_args+=("$(bind_mount "${source}" "${workdir}/${path}" ro)")
+done <"${tmp}/status"
 
 docker_run() {
   local script="$1"
@@ -127,22 +135,22 @@ docker_run() {
 
 set +e
 docker_run offline.sh \
-  --mount "type=bind,source=${workdir},target=${workdir}" --workdir "${workdir}" \
-  --mount "type=bind,source=${workdir}/.git,target=${workdir}/.git,readonly" \
-  --mount "type=bind,source=${tmp}/tmp,target=/tmp/tidy" \
-  --mount "type=bind,source=${tmp}/pwsh-cache,target=/.cache/powershell" \
-  --mount "type=bind,source=${tmp}/pwsh-local,target=/.local/share/powershell" \
+  "$(bind_mount "${workdir}" "${workdir}")" --workdir "${workdir}" \
+  "$(bind_mount "${workdir}/.git" "${workdir}/.git" ro)" \
+  "$(bind_mount "${tmp}/tmp" /tmp/tidy)" \
+  "$(bind_mount "${tmp}/pwsh-cache" /.cache/powershell)" \
+  "$(bind_mount "${tmp}/pwsh-local" /.local/share/powershell)" \
   --network=none
 # Some good audits requires access to GitHub API.
 docker_run zizmor.sh \
-  --mount "type=bind,source=${workdir},target=${workdir},readonly" --workdir "${workdir}" \
-  --mount "type=bind,source=${tmp}/zizmor-cache,target=/.cache/zizmor" \
+  "$(bind_mount "${workdir}" "${workdir}" ro)" --workdir "${workdir}" \
+  "$(bind_mount "${tmp}/zizmor-cache" /.cache/zizmor)" \
   --env GH_TOKEN --env GITHUB_TOKEN --env ZIZMOR_GITHUB_TOKEN
 # We use remote dictionary.
 docker_run cspell.sh \
-  --mount "type=bind,source=${workdir},target=${workdir},readonly" --workdir "${workdir}" \
-  --mount "type=bind,source=${workdir}/.github/.cspell/project-dictionary.txt,target=${workdir}/.github/.cspell/project-dictionary.txt" \
-  --mount "type=bind,source=${workdir}/.github/.cspell/rust-dependencies.txt,target=${workdir}/.github/.cspell/rust-dependencies.txt" \
-  --mount "type=bind,source=${tmp}/tmp,target=/tmp/tidy"
+  "$(bind_mount "${workdir}" "${workdir}" ro)" --workdir "${workdir}" \
+  "$(bind_mount "${workdir}/.github/.cspell/project-dictionary.txt" "${workdir}/.github/.cspell/project-dictionary.txt")" \
+  "$(bind_mount "${workdir}/.github/.cspell/rust-dependencies.txt" "${workdir}/.github/.cspell/rust-dependencies.txt")" \
+  "$(bind_mount "${tmp}/tmp" /tmp/tidy)"
 
 exit "${code}"

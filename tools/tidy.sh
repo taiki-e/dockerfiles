@@ -3,20 +3,14 @@
 set -CeEuo pipefail
 IFS=$'\n\t'
 trap -- 'printf >&2 "%s\n" "${0##*/}: trapped SIGINT"; exit 1' SIGINT
-# Resolve paths relative to the caller before changing directories.
-for var in GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_SHALLOW_FILE GIT_GRAFT_FILE TMPDIR; do
-  if [[ -n "${!var:-}" ]] && [[ "${!var}" != /* ]]; then
-    export "${var}=${PWD}/${!var}"
-  fi
-done
-unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
-CDPATH='' cd -P -- "$(dirname -- "$0")"/..
 
 # USAGE:
+#    ./tools/tidy.sh
 #    GITHUB_TOKEN=$(gh auth token) ./tools/tidy.sh
 #
 # Note: This script requires the following tools:
-# - docker or podman (or compatible CLI specified by TIDY_DOCKER_PATH. when both available and TIDY_DOCKER_PATH is not set, docker is preferred)
+# - docker or podman (or compatible CLI specified by TIDY_DOCKER_PATH.
+#   when both available and TIDY_DOCKER_PATH is not set, docker is preferred)
 #
 # This script is shared by projects under github.com/taiki-e, so there may also
 # be checks for files not included in this repository, but they will be skipped
@@ -39,6 +33,15 @@ USAGE:
 EOF
   exit 1
 fi
+
+# Resolve paths relative to the caller before changing directories.
+for var in GIT_DIR GIT_COMMON_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_SHALLOW_FILE GIT_GRAFT_FILE TMPDIR; do
+  if [[ -n "${!var:-}" ]] && [[ "${!var}" != /* ]]; then
+    export "${var}=${PWD}/${!var}"
+  fi
+done
+unset GIT_GLOB_PATHSPECS GIT_NOGLOB_PATHSPECS GIT_ICASE_PATHSPECS
+CDPATH='' cd -P -- "$(dirname -- "$0")"/..
 
 image='ghcr.io/taiki-e/tidy'
 if [[ -n "${TIDY_DEV:-}" ]]; then
@@ -205,12 +208,6 @@ for path in ${masks[@]+"${masks[@]}"}; do
   common_args+=("$(bind_mount "${source}" "${path}" ro)")
 done
 common_args+=("$(bind_mount "${tmp}/files" /.tidy-files ro)")
-
-# Bootstrap the old pin in dockerfiles, even if a sparse checkout omits tidy/.
-if [[ "${image}" == *'@sha256:fda9c3e6c06946d9a7c1068b302616839685f374ca6e5494123ed940da88b242' ]] && git cat-file -e :tidy/Dockerfile 2>/dev/null; then
-  git -c advice.sparseIndexExpanded=false checkout-index --ignore-skip-worktree-bits --prefix="${tmp}/" -- tidy/checks/{shared,offline,zizmor,cspell}.sh
-  common_args+=("$(bind_mount "${tmp}/tidy/checks" /checks ro)")
-fi
 
 # Compare only the paths requested by the formatters, using the host index.
 check_diff() {

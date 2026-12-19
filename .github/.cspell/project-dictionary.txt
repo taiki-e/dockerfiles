@@ -25,15 +25,12 @@ nodistro
 novnc
 opencontainers
 oraclelinux
-pathspecs
 rockylinux
 rootfs
 stqcx
 texinfo
-textconv
 tigervnc
 tmpfs
-toplevel
 trixie
 tzst
 venv

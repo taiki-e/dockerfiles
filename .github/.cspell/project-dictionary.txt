@@ -10,6 +10,7 @@ kuser
 LDFLAGS
 libclang
 libexec
+libicu
 lintian
 loong
 lqarx

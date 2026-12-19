@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-ARG UBUNTU_VERSION=24.04
-ARG LLVM_VERSION=22
-ARG NODE_VERSION=24
+ARG DEBIAN_VERSION=13
+ARG LLVM_VERSION=23
+ARG NODE_VERSION=26
 
-FROM ubuntu:"${UBUNTU_VERSION}"
+FROM debian:"${DEBIAN_VERSION}"-slim
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ENV RUSTUP_HOME=/usr/local/rustup \
@@ -18,12 +18,14 @@ RUN --mount=type=cache,target=/var/cache,sharing=locked \
     --mount=type=bind,source=./install.sh,target=/tmp/install.sh <<EOF
 du -h -d1 /usr/share/
 apt-get -o Acquire::Retries=10 -qq update
+# libicu is for pwsh.
 apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
     ca-certificates \
     curl \
     git \
     gnupg \
     jq \
+    libicu76 \
     libstdc++6 \
     python3-venv \
     xz-utils
@@ -68,15 +70,15 @@ mkdir -p -- install-action
 rm -rf -- install-action
 dpkg_arch=$(dpkg --print-architecture)
 # https://github.com/PowerShell/PowerShell/releases
-pwsh_version=7.6.0
+pwsh_version=7.7.0
 case "${dpkg_arch##*-}" in
-    amd64)
-        pwsh_arch=x64
-        hash=04517472cf57d7f9cbd93897da9bed467c73ca6063c29d7655ebc20aa1d6023f
-        ;;
     arm64)
         pwsh_arch=arm64
-        hash=dddf7564fb3b52dc26be5580fc5b4e08eb3fa65b094488aae6d4b3cad5fea460
+        hash=e59c89776eaa59790d44b3edd14277435225ab08b6e7603763101b89de83d935
+        ;;
+    amd64)
+        pwsh_arch=x64
+        hash=c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb
         ;;
     *) printf >&2 'unsupported architecture %s\n' "'${dpkg_arch}'" && exit 1 ;;
 esac

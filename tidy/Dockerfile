@@ -51,7 +51,6 @@ for tool in /usr/bin/clang*-"${LLVM_VERSION}"; do
     update-alternatives --install "${link}" "${link##*/}" "${tool}" 100
 done
 clang-format --version
-npm --version
 mkdir -p -- install-action
 (
     cd -- install-action
@@ -101,12 +100,14 @@ find /usr/share/doc -depth -type f ! -name copyright -exec rm -- {} + || true
 find /usr/share/doc -empty -exec rmdir -- {} + || true
 rm -rf -- \
     /var/log/* \
+    /usr/include/node \
     /usr/share/{groff,info,linda,lintian,man}
 # Workaround for OpenJDK installation issue: https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=863199#23
 mkdir -p -- /usr/share/man/man1
 du -h -d1 /usr/share/
 EOF
-RUN <<EOF
+RUN --mount=type=tmpfs,target=/root/.npm <<EOF
+npm --version
 npm config set min-release-age=14 --location=global
 npm config set ignore-scripts=true --location=global
 npm config set allow-git=none --location=global

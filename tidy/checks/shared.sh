@@ -27,16 +27,16 @@ print_fenced() {
 }
 check_diff() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    if ! git -c color.ui=always --no-pager diff --exit-code "$@"; then
+    if ! git -c color.ui=always --no-pager diff --exit-code -- "$@"; then
       should_fail=1
     fi
   elif [[ -n "${CI:-}" ]]; then
-    if ! git --no-pager diff --exit-code "$@"; then
+    if ! git --no-pager diff --exit-code -- "$@"; then
       should_fail=1
     fi
   else
     local res
-    res=$(git --no-pager diff --name-only "$@")
+    res=$(git --no-pager diff --name-only -- "$@")
     if [[ -n "${res}" ]]; then
       warn "please commit changes made by formatter/generator if exists on the following files"
       print_fenced "${res}"$'\n'

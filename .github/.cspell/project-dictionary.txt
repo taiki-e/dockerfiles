@@ -11,6 +11,7 @@ LDFLAGS
 libclang
 libexec
 libicu
+librustc
 lintian
 loong
 lqarx

@@ -19,6 +19,7 @@ du -h -d1 /usr/share/
 apt-get -o Acquire::Retries=10 -qq update
 # libicu is for pwsh.
 apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
+    binutils \
     ca-certificates \
     curl \
     git \
@@ -95,7 +96,16 @@ rm -- pwsh.tar.gz
 chmod +x /usr/local/pwsh/pwsh
 ln -s -- /usr/local/pwsh/pwsh /usr/local/bin/pwsh
 
+strip --strip-unneeded \
+    /usr/bin/node \
+    /usr/local/rust/bin/{cargo,rustc,rustfmt} \
+    /usr/local/rust/lib/{libLLVM.so.*,librustc_driver-*.so}
+rustfmt --version
+cargo --version
+node --version
+
 apt-get -qq -o Dpkg::Use-Pty=0 purge -y --auto-remove \
+    binutils \
     curl \
     git \
     gnupg \

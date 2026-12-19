@@ -37,7 +37,12 @@ image='ghcr.io/taiki-e/tidy'
 if [[ -n "${TIDY_DEV:-}" ]]; then
   image+=':latest'
 else
-  image+='@sha256:fda9c3e6c06946d9a7c1068b302616839685f374ca6e5494123ed940da88b242'
+  IFS= LC_ALL=C read -r tag <./tools/.tidy/Dockerfile
+  if { [[ "${tag}" == "FROM ${image}:"* ]] || [[ "${tag}" == "FROM ${image}@sha256:"* ]]; } && [[ "${tag#FROM }" =~ [\ \r\t\v\f\\] ]]; then
+    image="${tag#FROM }"
+  else
+    bail "unexpected version dockerfile"
+  fi
 fi
 user="$(id -u):$(id -g)"
 workdir="${PWD}"

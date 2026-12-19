@@ -104,7 +104,7 @@ if [[ ${#rust_files[@]} -gt 0 ]]; then
       fi
       # Use `diff` instead of `file` because `file` treats an empty file as a binary.
       # https://unix.stackexchange.com/questions/275516/is-there-a-convenient-way-to-classify-files-as-binary-or-text#answer-402870
-      if { diff .gitattributes "${p}" || true; } | grep -Eq '^Binary file'; then
+      if grep -Eq '^Binary file' < <(diff .gitattributes "${p}" || true); then
         binaries+="${p}"$'\n'
       fi
     done
@@ -767,10 +767,21 @@ check_alt '.sh extension' '*.bash extension' "$(ls_files '*.bash')"
 
 # License check
 # TODO: This check is still experimental and does not track all files that should be tracked.
-if [[ -f tools/.tidy-check-license-headers ]]; then
+config='null'
+if [[ -f tools/.tidy/config.yml ]]; then
+  config=$(yq -c '."check-license-headers"' tools/.tidy/config.yml)
+fi
+if [[ "${config}" != 'null' ]]; then
   info "checking license headers (experimental)"
   failed_files=''
-  for p in $(LC_ALL=C comm -12 <(eval "$(<tools/.tidy-check-license-headers)" | LC_ALL=C sort) <(ls_files | LC_ALL=C sort)); do
+  ignore=(tools/.tidy/Dockerfile)
+  while IFS= read -r; do ignore+=("${REPLY}"); done < <(jq -r '.ignore[]' <<<"${config}")
+  while IFS= read -r p; do
+    for i in "${ignore[@]}"; do
+      if [[ "${p}" == "${i}" ]] || [[ "${p}" == "${i%/}/"* ]]; then
+        continue 2
+      fi
+    done
     case "${p##*/}" in
       *.stderr | *.expanded.rs) continue ;; # generated files
       *.json) continue ;;                   # no comment support
@@ -799,7 +810,7 @@ if [[ -f tools/.tidy-check-license-headers ]]; then
     if [[ -z "${header_found}" ]]; then
       failed_files+="${p}:${line}"$'\n'
     fi
-  done
+  done < <(ls_files | LC_ALL=C sort)
   if [[ -n "${failed_files}" ]]; then
     error "license-check failed: please add SPDX-License-Identifier to the following files"
     print_fenced "${failed_files}"

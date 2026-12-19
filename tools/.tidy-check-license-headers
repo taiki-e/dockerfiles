@@ -1,1 +1,1 @@
-git ls-files
+git ls-files | grep -Fv tools/.tidy/Dockerfile

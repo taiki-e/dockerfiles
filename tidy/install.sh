@@ -394,33 +394,6 @@ for tool in "${tools[@]}"; do
       fi
       installed_bin=("rustc${exe}" "cargo${exe}")
       ;;
-    protoc)
-      read_manifest "protoc" "${version}"
-      info "installing ${tool}@${version}"
-      read_download_info "protoc" "${version}"
-      bin_dir="${install_action_dir}/bin"
-      include_dir="${install_action_dir}/include"
-      init_install_action_bin_dir
-      if [[ ! -e "${include_dir}" ]]; then
-        mkdir -p -- "${include_dir}"
-      fi
-      mkdir -p -- "${tmp_dir}"
-      (
-        cd -- "${tmp_dir}"
-        download_and_checksum "${url}" "${checksum}"
-        unzip -q tmp
-        mv -- "bin/protoc${exe}" "${bin_dir}/"
-        mkdir -p -- "${include_dir}/"
-        cp -r -- include/. "${include_dir}/"
-        if [[ -z "${PROTOC:-}" ]]; then
-          _bin_dir="${bin_dir}"
-          info "setting PROTOC environment variable to '${_bin_dir}/protoc${exe}'"
-          printf 'PROTOC=%s\n' "${_bin_dir}/protoc${exe}" >>"${GITHUB_ENV}"
-        fi
-      )
-      rm -rf -- "${tmp_dir}"
-      installed_bin=("${tool}${exe}")
-      ;;
     *)
       if [[ ! -f "${manifest_dir}/${tool}.json" ]]; then
         bail "install-action does not support ${tool}"

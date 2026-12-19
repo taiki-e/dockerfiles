@@ -1,0 +1,1 @@
+FROM ghcr.io/taiki-e/tidy@sha256:fda9c3e6c06946d9a7c1068b302616839685f374ca6e5494123ed940da88b242

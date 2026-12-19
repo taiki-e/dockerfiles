@@ -28,13 +28,11 @@ if [[ -d .github/workflows ]]; then
     workflows+=("${p}")
   done
 fi
-if [[ -n "$(ls_files '*action.yml')" ]]; then
-  for p in $(ls_files '*action.yml'); do
-    if [[ "${p##*/}" == 'action.yml' ]]; then
-      actions+=("${p}")
-    fi
-  done
-fi
+while IFS= LC_ALL=C read -r p; do
+  if [[ "${p##*/}" == 'action.yml' ]]; then
+    actions+=("${p}")
+  fi
+done < <(ls_files '*action.yml')
 zizmor_targets=(${workflows[@]+"${workflows[@]}"} ${actions[@]+"${actions[@]}"})
 if [[ -e .github/dependabot.yml ]]; then
   zizmor_targets+=(.github/dependabot.yml)

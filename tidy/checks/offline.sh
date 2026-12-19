@@ -82,7 +82,7 @@ if [[ ${#rust_files[@]} -gt 0 ]]; then
   if [[ -n "${has_public_crate}" ]]; then
     check_config .deny.toml "; consider adding with reference to https://github.com/taiki-e/cargo-hack/blob/HEAD/.deny.toml"
     info "checking public crates don't contain executables and binaries"
-    for p in $(ls_files --include-symlink); do
+    while IFS= LC_ALL=C read -r p; do
       # Skip directories.
       if [[ -d "${p}" ]]; then
         continue
@@ -107,7 +107,7 @@ if [[ ${#rust_files[@]} -gt 0 ]]; then
       if grep -Eq '^Binary file' < <(diff .gitattributes "${p}" || true); then
         binaries+="${p}"$'\n'
       fi
-    done
+    done < <(ls_files --include-symlink)
     if [[ -n "${executables}" ]]; then
       error "file-permissions-check failed: executables are only allowed to be present in directories that are excluded from crates.io"
       print_fenced "${executables}"
@@ -342,7 +342,7 @@ bash_files=()
 grep_ere_files=()
 sed_ere_files=()
 pwsh_files=()
-for p in $(ls_files '*.sh' '*Dockerfile*'); do
+while IFS= LC_ALL=C read -r p; do
   case "${p}" in
     tests/fixtures/* | */tests/fixtures/* | *.json) continue ;;
   esac
@@ -365,10 +365,10 @@ for p in $(ls_files '*.sh' '*Dockerfile*'); do
   if grep -Eq '(^|[^0-9A-Za-z\."'"'"'-])(sed) -[A-Za-z]*E[^\)]' "${p}"; then
     sed_ere_files+=("${p}")
   fi
-done
-for p in $(ls_files '*.ps1'); do
+done < <(ls_files '*.sh' '*Dockerfile*')
+while IFS= LC_ALL=C read -r p; do
   pwsh_files+=("${p}")
-done
+done < <(ls_files '*.ps1')
 workflows=()
 actions=()
 if [[ -d .github/workflows ]]; then
@@ -377,16 +377,14 @@ if [[ -d .github/workflows ]]; then
     bash_files+=("${p}") # TODO
   done
 fi
-if [[ -n "$(ls_files '*action.yml')" ]]; then
-  for p in $(ls_files '*action.yml'); do
-    if [[ "${p##*/}" == 'action.yml' ]]; then
-      actions+=("${p}")
-      if ! grep -Eq " +shell: ('\")?(sh|.*/sh)" "${p}"; then
-        bash_files+=("${p}")
-      fi
+while IFS= LC_ALL=C read -r p; do
+  if [[ "${p##*/}" == 'action.yml' ]]; then
+    actions+=("${p}")
+    if ! grep -Eq " +shell: ('\")?(sh|.*/sh)" "${p}"; then
+      bash_files+=("${p}")
     fi
-  done
-fi
+  fi
+done < <(ls_files '*action.yml')
 if [[ ${TIDY_EXPECTED_SHELL_FILE_COUNT:-${#shell_files[@]}} -ne ${#shell_files[@]} ]]; then
   error "expected ${TIDY_EXPECTED_SHELL_FILE_COUNT} of shell script files, but found ${#shell_files[@]}; consider updating TIDY_EXPECTED_SHELL_FILE_COUNT env var"
 fi
@@ -776,9 +774,10 @@ if [[ "${config}" != 'null' ]]; then
   failed_files=''
   ignore=(tools/.tidy/Dockerfile)
   while IFS= read -r; do ignore+=("${REPLY}"); done < <(jq -r '.ignore[]' <<<"${config}")
-  while IFS= read -r p; do
+  while IFS= LC_ALL=C read -r p; do
     for i in "${ignore[@]}"; do
-      if [[ "${p}" == "${i}" ]] || [[ "${p}" == "${i%/}/"* ]]; then
+      i=${i#./}
+      if [[ "${p#./}" == "${i}" ]] || [[ "${p#./}" == "${i%/}/"* ]]; then
         continue 2
       fi
     done

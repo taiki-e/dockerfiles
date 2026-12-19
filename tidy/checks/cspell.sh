@@ -30,7 +30,7 @@ if [[ -e .cspell.json ]] || [[ -e .github/.cspell ]]; then
   if [[ -n "$(ls_files '*Cargo.toml')" ]]; then
     has_rust=1
     dependencies=''
-    for manifest_path in $(ls_files '*Cargo.toml'); do
+    while IFS= LC_ALL=C read -r manifest_path; do
       if [[ "${manifest_path}" != "Cargo.toml" ]]; then
         workspace=$(tomlq -c '.workspace' "${manifest_path}")
         if [[ "${workspace}" == 'null' ]]; then
@@ -42,7 +42,7 @@ if [[ -e .cspell.json ]] || [[ -e .github/.cspell ]]; then
         continue # Ignore broken manifest
       fi
       dependencies+="$(jq -r '. as $metadata | .workspace_members[] as $id | $metadata.packages[] | select(.id == $id) | .dependencies[].name' <<<"${m}")"$'\n'
-    done
+    done < <(ls_files '*Cargo.toml')
     dependencies=$(LC_ALL=C sort -f -u <<<"${dependencies//[0-9_-]/$'\n'}")
   fi
   config_old=$(<.cspell.json)

@@ -8,9 +8,8 @@ ARG NODE_VERSION=26
 FROM debian:"${DEBIAN_VERSION}"-slim
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
-ENV RUSTUP_HOME=/usr/local/rustup \
-    CARGO_HOME=/usr/local/cargo \
-    PATH="/usr/local/cargo/bin:/usr/local/node/bin:/usr/local/venv/bin:$PATH"
+ENV CARGO_HOME=/usr/local/cargo \
+    PATH="/usr/local/rust/bin:/usr/local/node/bin:/usr/local/venv/bin:$PATH"
 ARG LLVM_VERSION
 ARG NODE_VERSION
 RUN --mount=type=cache,target=/var/cache,sharing=locked \
@@ -62,9 +61,16 @@ mkdir -p -- install-action
     )
     cp -- /tmp/install.sh ./
     # We need to use nightly rustfmt because we use the unstable formatting options of rustfmt.
+    export RUSTUP_HOME="${PWD}/rustup" CARGO_HOME="${PWD}/cargo"
     INPUT_TOOL=parse-dockerfile,rust@nightly+rustfmt,shfmt,shellcheck,taplo,zizmor \
         ./install.sh
-    chmod -R a+w "${RUSTUP_HOME}" "${CARGO_HOME}"
+    # We use only `rustfmt` and `cargo metadata`.
+    rustfmt=$("${CARGO_HOME}/bin/rustup" which rustfmt)
+    toolchain="${rustfmt%/bin/rustfmt}"
+    mkdir -p -- /usr/local/rust/{bin,lib,share}
+    mv -- "${toolchain}"/bin/{cargo,rustc,rustfmt} /usr/local/rust/bin/
+    mv -- "${toolchain}"/lib/*.so* /usr/local/rust/lib/
+    mv -- "${toolchain}"/share/doc /usr/local/rust/share/
 )
 rm -rf -- install-action
 dpkg_arch=$(dpkg --print-architecture)

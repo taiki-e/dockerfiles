@@ -10,13 +10,6 @@ error() {
   fi
   should_fail=1
 }
-warn() {
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    printf '::warning::%s\n' "$*"
-  else
-    printf >&2 'warning: %s\n' "$*"
-  fi
-}
 info() {
   printf >&2 'info: %s\n' "$*"
 }
@@ -26,23 +19,11 @@ print_fenced() {
   printf '=======================================\n\n'
 }
 check_diff() {
-  if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
-    if ! git -c color.ui=always --no-pager diff --exit-code -- "$@"; then
-      should_fail=1
-    fi
-  elif [[ -n "${CI:-}" ]]; then
-    if ! git --no-pager diff --exit-code -- "$@"; then
-      should_fail=1
-    fi
-  else
-    local res
-    res=$(git --no-pager diff --name-only -- "$@")
-    if [[ -n "${res}" ]]; then
-      warn "please commit changes made by formatter/generator if exists on the following files"
-      print_fenced "${res}"$'\n'
-      should_fail=1
-    fi
+  # Compare the union of this stage's paths against the host index.
+  if [[ $# -eq 0 ]]; then
+    set -- .
   fi
+  printf '%s\0' "$@" >>/.tidy-diff
 }
 check_config() {
   if [[ ! -e "$1" ]]; then
@@ -79,35 +60,28 @@ sed_rhs_escape() {
 # shellcheck disable=SC2034
 should_fail=''
 
-git() { command git -c core.fsmonitor=false "$@"; }
-# - `find` lists symlinks. `! ( -name <dir> -prune )` means recursively ignore <dir>. `cut` removes the leading `./`.
-#   This can be replaced with `fd -H -t l`.
-# - `git submodule status` lists submodules. The first `cut` removes the first character indicates status ( |+|-).
-# - `git ls-files --deleted` lists removed files.
-find_prune=(\! \( -name .git -prune \))
-while IFS= read -r; do
-  find_prune+=(\! \( -name "${REPLY}" -prune \))
-done < <(sed -E 's/#.*//g; s/^[ \t]+//g; s/\/[ \t]+$//g; /^$/d' .gitignore)
-exclude_from_ls_files=()
-while IFS= read -r; do
-  exclude_from_ls_files+=("${REPLY}")
-done < <({
-  find . "${find_prune[@]}" -type l | cut -c3-
-  git submodule status | cut -c2- | cut -d' ' -f2
-  git ls-files --deleted
-} | LC_ALL=C sort -u)
-exclude_from_ls_files_no_symlink=()
-while IFS= read -r; do
-  exclude_from_ls_files_no_symlink+=("${REPLY}")
-done < <({
-  git submodule status | cut -c2- | cut -d' ' -f2
-  git ls-files --deleted
-} | LC_ALL=C sort -u)
+LC_ALL=C mapfile -d '' -t tracked_files </.tidy-files
 ls_files() {
+  local path pattern include_symlink=''
   if [[ "${1:-}" == '--include-symlink' ]]; then
+    include_symlink=1
     shift
-    LC_ALL=C comm -23 <(git ls-files "$@" | LC_ALL=C sort) <(printf '%s\n' ${exclude_from_ls_files_no_symlink[@]+"${exclude_from_ls_files_no_symlink[@]}"})
-  else
-    LC_ALL=C comm -23 <(git ls-files "$@" | LC_ALL=C sort) <(printf '%s\n' ${exclude_from_ls_files[@]+"${exclude_from_ls_files[@]}"})
   fi
+  if [[ $# -eq 0 ]]; then
+    set -- '*'
+  fi
+  for path in "${tracked_files[@]}"; do
+    for pattern in "$@"; do
+      # shellcheck disable=SC2053 # Match the caller's glob.
+      [[ "${path}" == ${pattern} ]] || continue
+      if [[ -z "${include_symlink}" ]] && [[ -L "${path}" ]]; then
+        break
+      fi
+      if [[ "${path}" == -* ]]; then
+        path="./${path}"
+      fi
+      printf '%s\n' "${path}"
+      break
+    done
+  done | LC_ALL=C sort -u
 }

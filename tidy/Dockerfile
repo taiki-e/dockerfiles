@@ -126,5 +126,7 @@ python3 -m venv /usr/local/venv
 EOF
 RUN <<EOF
 pwsh -Command 'Set-PSRepository -Name PSGallery -InstallationPolicy Trusted; Install-Module -Name PSScriptAnalyzer -Scope AllUsers; Set-PSRepository -Name PSGallery -InstallationPolicy Untrusted'
+# Only opt-in compatibility rules use these PowerShell version profiles.
+rm -rf -- /usr/local/share/powershell/Modules/PSScriptAnalyzer/*/compatibility_profiles
 EOF
 COPY /checks /checks

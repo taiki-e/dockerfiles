@@ -3,7 +3,7 @@
 set -CeEuo pipefail
 IFS=$'\n\t'
 trap -- 's=$?; printf >&2 "%s\n" "${0##*/}:${LINENO}: \`${BASH_COMMAND}\` exit with ${s}"; exit ${s}' ERR
-cd -- "$(dirname -- "$0")"/..
+CDPATH='' cd -P -- "$(dirname -- "$0")"/..
 
 # USAGE:
 #    ./build-base/build-docker.sh <DISTRO> [DOCKER_BUILD_OPTIONS]
@@ -20,7 +20,7 @@ distro_version="${distro#*:}"
 distro="${distro%:*}"
 distro_upper=$(tr '[:lower:]' '[:upper:]' <<<"${distro}")
 shift
-package=$(basename -- "$(cd -- "$(dirname -- "$0")" && pwd)")
+package=$(basename -- "$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd)")
 platform=''
 if [[ -n "${PLATFORM:-}" ]]; then
   platform="${PLATFORM}"

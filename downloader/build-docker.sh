@@ -3,7 +3,7 @@
 set -CeEuo pipefail
 IFS=$'\n\t'
 trap -- 's=$?; printf >&2 "%s\n" "${0##*/}:${LINENO}: \`${BASH_COMMAND}\` exit with ${s}"; exit ${s}' ERR
-cd -- "$(dirname -- "$0")"/..
+CDPATH='' cd -P -- "$(dirname -- "$0")"/..
 
 # USAGE:
 #    ./downloader/build-docker.sh
@@ -16,5 +16,5 @@ EOF
   exit 1
 fi
 
-package=$(basename -- "$(cd -- "$(dirname -- "$0")" && pwd)")
+package=$(basename -- "$(CDPATH='' cd -P -- "$(dirname -- "$0")" && pwd)")
 ./tools/build-docker-single.sh "${package}" "$@"

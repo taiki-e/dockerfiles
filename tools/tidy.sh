@@ -3,7 +3,7 @@
 set -CeEuo pipefail
 IFS=$'\n\t'
 trap -- 'printf >&2 "%s\n" "${0##*/}: trapped SIGINT"; exit 1' SIGINT
-cd -- "$(dirname -- "$0")"/..
+CDPATH='' cd -P -- "$(dirname -- "$0")"/..
 
 # USAGE:
 #    GITHUB_TOKEN=$(gh auth token) ./tools/tidy.sh

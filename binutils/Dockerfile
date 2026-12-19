@@ -92,7 +92,7 @@ for tool in /usr/bin/llvm-*-"${LLVM_VERSION}"; do
     link="${tool%"-${LLVM_VERSION}"}"
     update-alternatives --install "${link}" "${link##*/}" "${tool}" 100
 done
-apt-get -qq -o Dpkg::Use-Pty=0 purge -y \
+apt-get -qq -o Dpkg::Use-Pty=0 purge -y --auto-remove \
     ca-certificates \
     curl \
     gnupg

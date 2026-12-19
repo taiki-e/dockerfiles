@@ -90,7 +90,7 @@ rm -- pwsh.tar.gz
 chmod +x /usr/local/pwsh/pwsh
 ln -s -- /usr/local/pwsh/pwsh /usr/local/bin/pwsh
 
-apt-get -qq -o Dpkg::Use-Pty=0 purge -y \
+apt-get -qq -o Dpkg::Use-Pty=0 purge -y --auto-remove \
     curl \
     gnupg \
     xz-utils

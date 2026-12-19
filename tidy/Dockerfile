@@ -92,6 +92,7 @@ ln -s -- /usr/local/pwsh/pwsh /usr/local/bin/pwsh
 
 apt-get -qq -o Dpkg::Use-Pty=0 purge -y --auto-remove \
     curl \
+    git \
     gnupg \
     xz-utils
 du -h -d1 /usr/share

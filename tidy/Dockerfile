@@ -124,6 +124,7 @@ python3 -m venv /usr/local/venv
 # --uploaded-prior-to with duration in days requires pip 26.1.
 /usr/local/venv/bin/pip install --no-cache-dir --upgrade pip
 /usr/local/venv/bin/pip install --no-cache-dir --uploaded-prior-to=P14D yq
+/usr/local/venv/bin/pip uninstall --yes pip
 EOF
 RUN <<EOF
 pwsh -Command 'Set-PSRepository -Name PSGallery -InstallationPolicy Trusted; Install-Module -Name PSScriptAnalyzer -Scope AllUsers; Set-PSRepository -Name PSGallery -InstallationPolicy Untrusted'

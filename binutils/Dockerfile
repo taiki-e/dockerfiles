@@ -1,9 +1,9 @@
 # syntax=docker/dockerfile:1
 # SPDX-License-Identifier: Apache-2.0 OR MIT
 
-ARG UBUNTU_VERSION=24.04
+ARG DEBIAN_VERSION=13
 
-FROM ghcr.io/taiki-e/build-base:ubuntu-"${UBUNTU_VERSION}"-slim AS binutils
+FROM ghcr.io/taiki-e/build-base:debian-"${DEBIAN_VERSION}"-slim AS binutils
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG BINUTILS_VERSION
@@ -56,7 +56,7 @@ fi
 du -h -d2 /binutils
 EOF
 
-FROM ubuntu:"${UBUNTU_VERSION}"
+FROM debian:"${DEBIAN_VERSION}"-slim
 SHELL ["/bin/bash", "-CeEuxo", "pipefail", "-c"]
 ARG DEBIAN_FRONTEND=noninteractive
 ARG LLVM_VERSION

@@ -23,7 +23,7 @@ case "${dpkg_arch##*-}" in
     *) printf >&2 'unsupported architecture %s\n' "'${dpkg_arch}'" && exit 1 ;;
 esac
 mkdir -p -- cmake
-curl --proto '=https' --tlsv1.2 -fsSL --retry 10 --retry-connrefused "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-${cmake_arch}.tar.gz" \
+curl --proto '=https' --tlsv1.2 -fsSL --retry 10 --retry-all-errors "https://github.com/Kitware/CMake/releases/download/v${CMAKE_VERSION}/cmake-${CMAKE_VERSION}-linux-${cmake_arch}.tar.gz" \
     | tar xzf - --strip-components 1 -C /cmake
 du -h -d1 /cmake
 find /cmake/doc -depth -type f ! -name Copyright.txt -exec rm -- {} + || true

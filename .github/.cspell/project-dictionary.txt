@@ -3,6 +3,7 @@ amazonlinux
 asmtest
 BUILDKIT
 buildx
+connrefused
 dotprod
 ELTS
 groff

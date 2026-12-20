@@ -104,6 +104,7 @@ case "${DISTRO}:${DISTRO_VERSION%-slim}" in
         codename=$(grep -E '^VERSION_CODENAME=' /etc/os-release | cut -d= -f2)
         # shellcheck disable=SC2174
         mkdir -pm755 -- /etc/apt/keyrings
+        # --retry-all-errors requires curl 7.71.0, but unavailable on Ubuntu 20.04.
         curl --proto '=https' --tlsv1.2 -fsSL --retry 10 --retry-connrefused https://apt.llvm.org/llvm-snapshot.gpg.key \
             | gpg --dearmor -o /etc/apt/keyrings/llvm-snapshot.gpg
         printf '%s\n' "deb [signed-by=/etc/apt/keyrings/llvm-snapshot.gpg] https://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${LLVM_VERSION} main" \

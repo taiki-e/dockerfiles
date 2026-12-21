@@ -16,7 +16,7 @@ export CXXFLAGS="-g0 -O2 -fPIC ${CXXFLAGS:-}"
 prefix=/binutils
 
 mkdir -p -- /tmp/binutils-build "${prefix}"
-cd -- /tmp/binutils-build
+CDPATH='' cd -P -- /tmp/binutils-build
 set +C
 /tmp/binutils-src/configure --help
 /tmp/binutils-src/configure \

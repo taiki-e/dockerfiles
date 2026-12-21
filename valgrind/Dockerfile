@@ -101,7 +101,7 @@ apt-get -o Acquire::Retries=10 -qq update
 apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recommends \
     "${packages[@]}"
 (
-    cd -- tmp
+    CDPATH='' cd -P -- tmp
     if [[ "${ARCH}" == "loong64" ]]; then
         git init -q valgrind
         git -C valgrind fetch --depth=1 https://github.com/FreeFlyingSheep/valgrind-loongarch64.git "${VALGRIND_REF}"
@@ -110,7 +110,7 @@ apt-get -o Acquire::Retries=10 -o Dpkg::Use-Pty=0 install -y --no-install-recomm
         # https://sourceware.org/sourceware-25-roadmap.html
         git clone --depth=1 --branch "${VALGRIND_REF}" https://git.sr.ht/~sourceware/valgrind
     fi
-    cd -- valgrind
+    CDPATH='' cd -P -- valgrind
     if [[ -f /tmp/patches/"${VALGRIND_REF}".diff ]]; then
         git apply -- /tmp/patches/"${VALGRIND_REF}".diff
     fi

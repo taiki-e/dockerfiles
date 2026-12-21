@@ -93,7 +93,7 @@ download_and_extract() {
 
   mkdir -p -- "${tmp_dir}"
   (
-    cd -- "${tmp_dir}"
+    CDPATH='' cd -P -- "${tmp_dir}"
     download_and_checksum "${url}" "${checksum}"
     if [[ ${#tar_args[@]} -gt 0 ]]; then
       case "${url}" in
@@ -382,7 +382,7 @@ for tool in "${tools[@]}"; do
         url="https://static.rust-lang.org/rustup/archive/${rustup_version}/${rust_target}/rustup-init${exe}"
         mkdir -p -- "${tmp_dir}"
         (
-          cd -- "${tmp_dir}"
+          CDPATH='' cd -P -- "${tmp_dir}"
           download_and_checksum "${url}" "${checksum}"
           mv -- tmp rustup-init
           case "${host_os}" in
